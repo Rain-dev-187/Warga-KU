@@ -45,6 +45,8 @@ function HalamanMasuk({ onMasuk, fr, onUbahFR }) {
   return (
     <div className="tengah">
       <form className="kartu sempit" onSubmit={kirim}>
+        {/* Logo resmi WargaKu di atas wordmark halaman masuk */}
+        <img className="logo-img-besar" src="/logo-wargaku.svg" alt="Logo WargaKu" />
         <div className="logo-besar">WargaKu</div>
         <p className="tagline">Satu Lingkungan, Satu Keterhubungan</p>
         <TagFR kode="FR01" aktif={fr} />
@@ -692,6 +694,8 @@ export default function App() {
     <div className="app">
       <header className="topbar">
         <div className="merek">
+          {/* Logo resmi WargaKu di samping wordmark header */}
+          <img className="logo-img" src="/logo-wargaku.svg" alt="Logo WargaKu" />
           <span className="logo">WargaKu</span>
           <span className="kecil abu sembunyi-mobile">RT 05 / RW 03</span>
         </div>
