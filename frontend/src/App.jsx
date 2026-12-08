@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { AGENDA, AKUN_AWAL, IURAN_SAYA, KAS, PENGUMUMAN, STATUS_TIKET, TIKET_AWAL, TRANSAKSI } from './data.js'
+import { AGENDA, AKUN_AWAL, IURAN_SAYA, IURAN_WARGA, KAS, METODE_IURAN, PENGUMUMAN, STATUS_TIKET, TIKET_AWAL, TRANSAKSI } from './data.js'
 
 // Memformat angka menjadi format mata uang Rupiah.
 function formatRupiah(angka) {
@@ -9,7 +9,7 @@ function formatRupiah(angka) {
 // Menentukan kelas warna badge berdasarkan status semantik.
 function kelasBadge(status) {
   if (['Lunas', 'Selesai', 'Pemasukan'].includes(status)) return 'badge hijau'
-  if (['Belum Lunas', 'Diproses', 'Perlu Perbaikan'].includes(status)) return 'badge kuning'
+  if (['Belum Lunas', 'Diproses', 'Perlu Perbaikan/Menunggu Informasi'].includes(status)) return 'badge kuning'
   if (['Ditolak'].includes(status)) return 'badge merah'
   return 'badge biru' // Diajukan, Diterima, Pengeluaran netral, dan status awal lainnya.
 }
@@ -19,8 +19,15 @@ function Badge({ status }) {
   return <span className={kelasBadge(status)}>{status}</span>
 }
 
+// Label kode kebutuhan fungsional (FR01–FR13) untuk mode presentasi;
+// hanya tampil bila saklar anotasi FR di bilah atas diaktifkan.
+function TagFR({ kode, aktif }) {
+  if (!aktif) return null
+  return <span className="tag-fr">{kode}</span>
+}
+
 // Halaman Masuk: formulir email dan kata sandi dengan validasi kolom kosong.
-function HalamanMasuk({ onMasuk }) {
+function HalamanMasuk({ onMasuk, fr, onUbahFR }) {
   const [email, setEmail] = useState('')
   const [sandi, setSandi] = useState('')
   const [galat, setGalat] = useState({})
@@ -40,6 +47,7 @@ function HalamanMasuk({ onMasuk }) {
       <form className="kartu sempit" onSubmit={kirim}>
         <div className="logo-besar">WargaKu</div>
         <p className="tagline">Satu Lingkungan, Satu Keterhubungan</p>
+        <TagFR kode="FR01" aktif={fr} />
         <label>
           Email
           <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="nama@mail.id" />
@@ -51,6 +59,10 @@ function HalamanMasuk({ onMasuk }) {
           {galat.sandi && <span className="error">{galat.sandi}</span>}
         </label>
         <button className="btn-utama lebar" type="submit">Masuk</button>
+        <label className="saklar-fr">
+          <input type="checkbox" checked={fr} onChange={(e) => onUbahFR(e.target.checked)} />
+          Tampilkan anotasi FR01–FR13 (mode presentasi)
+        </label>
         <p className="kecil abu">Prototipe: isi email dan kata sandi apa saja untuk masuk.</p>
       </form>
     </div>
@@ -105,12 +117,12 @@ function GrafikKas() {
 }
 
 // Halaman Beranda warga: grid 2 kolom di desktop, bertumpuk di mobile.
-function HalamanBeranda({ setLayar }) {
+function HalamanBeranda({ setLayar, fr }) {
   return (
     <div className="grid-beranda">
       <div className="kolom">
         <div className="baris judul-seksi">
-          <h2>Pengumuman Terbaru</h2>
+          <h2>Pengumuman Terbaru <TagFR kode="FR04" aktif={fr} /></h2>
           <button className="btn-teks" onClick={() => setLayar('info')}>Lihat semua</button>
         </div>
         {PENGUMUMAN.slice(0, 2).map((item) => (
@@ -128,7 +140,7 @@ function HalamanBeranda({ setLayar }) {
       </div>
       <div className="kolom">
         <article className="kartu">
-          <h3>Ringkasan Kas Bersama</h3>
+          <h3>Ringkasan Kas Bersama <TagFR kode="FR06" aktif={fr} /></h3>
           <p className="saldo">{formatRupiah(KAS.saldo)}</p>
           <p className="kecil abu">Saldo kas RT 05 saat ini</p>
           <GrafikKas />
@@ -139,7 +151,7 @@ function HalamanBeranda({ setLayar }) {
           <button className="btn-teks" onClick={() => setLayar('kas')}>Lihat detail kas</button>
         </article>
         <article className="kartu">
-          <h3>Status Iuran Saya</h3>
+          <h3>Status Iuran Saya <TagFR kode="FR08" aktif={fr} /></h3>
           {IURAN_SAYA.map((i) => (
             <div className="baris" key={i.bulan}>
               <span>{i.bulan}</span>
@@ -148,24 +160,26 @@ function HalamanBeranda({ setLayar }) {
           ))}
           <p className="kecil abu">Data ini hanya dapat dilihat oleh Anda.</p>
         </article>
-        <button className="btn-utama lebar besar" onClick={() => setLayar('layanan')}>+ Ajukan Layanan</button>
+        <button className="btn-utama lebar besar" onClick={() => setLayar('layanan')}>+ Ajukan Layanan <TagFR kode="FR09" aktif={fr} /></button>
       </div>
     </div>
   )
 }
 
 // Halaman Informasi & Agenda: daftar pengumuman dan agenda; pengurus dapat membuat dan mengarsipkan pengumuman.
-function HalamanInfo({ peran }) {
+function HalamanInfo({ peran, fr }) {
   const [daftar, setDaftar] = useState(PENGUMUMAN)
   const [judulBaru, setJudulBaru] = useState('')
+  const [isiBaru, setIsiBaru] = useState('')
   const [pesan, setPesan] = useState('')
 
   // Menambahkan pengumuman baru ke daftar (khusus Pengurus RT dan Admin RT).
   function buatPengumuman(e) {
     e.preventDefault()
     if (!judulBaru.trim()) return
-    setDaftar([{ id: Date.now(), kategori: 'Umum', judul: judulBaru, ringkasan: 'Pengumuman baru dari pengurus RT.', tanggal: '2 Desember 2026', penerbit: peran }, ...daftar])
+    setDaftar([{ id: Date.now(), kategori: 'Umum', judul: judulBaru, ringkasan: isiBaru.trim() || 'Pengumuman baru dari pengurus RT.', tanggal: '2 Desember 2026', penerbit: peran }, ...daftar])
     setJudulBaru('')
+    setIsiBaru('')
     setPesan('Pengumuman berhasil disimpan.')
   }
 
@@ -176,14 +190,18 @@ function HalamanInfo({ peran }) {
 
   return (
     <div className="kolom lebar-konten">
-      <h2>Informasi & Agenda RT</h2>
+      <h2>Informasi & Agenda RT <TagFR kode="FR04" aktif={fr} /></h2>
       {pesan && <div className="banner-sukses">{pesan}</div>}
       {peran !== 'Warga' && (
         <form className="kartu" onSubmit={buatPengumuman}>
-          <h3>Buat Pengumuman / Agenda</h3>
+          <h3>Buat Pengumuman / Agenda <TagFR kode="FR03" aktif={fr} /></h3>
           <label>
             Judul pengumuman
             <input value={judulBaru} onChange={(e) => setJudulBaru(e.target.value)} placeholder="Tulis judul pengumuman" />
+          </label>
+          <label>
+            Isi pengumuman
+            <textarea value={isiBaru} onChange={(e) => setIsiBaru(e.target.value)} rows={3} placeholder="Tulis isi pengumuman" />
           </label>
           <button className="btn-utama" type="submit">Simpan Pengumuman</button>
         </form>
@@ -207,28 +225,87 @@ function HalamanInfo({ peran }) {
   )
 }
 
+// Panel Kelola Iuran Warga (khusus pengurus): memperbarui status pembayaran iuran
+// dan mencatat cara bayar warga (tunai atau transfer yang sudah diverifikasi).
+function PanelIuranWarga({ fr }) {
+  const [iuran, setIuran] = useState(IURAN_WARGA)
+  const [pesan, setPesan] = useState('')
+
+  // Mengubah status pembayaran iuran seorang warga pada daftar kelola pengurus.
+  function ubahStatusIuran(id, statusBaru) {
+    setIuran(iuran.map((i) => (i.id === id ? { ...i, status: statusBaru, metode: statusBaru === 'Lunas' ? i.metode : '—' } : i)))
+    setPesan('Status iuran berhasil diperbarui.')
+  }
+
+  // Mencatat cara pembayaran (tunai/transfer terverifikasi) untuk iuran yang lunas.
+  function ubahMetodeIuran(id, metodeBaru) {
+    setIuran(iuran.map((i) => (i.id === id ? { ...i, metode: metodeBaru } : i)))
+  }
+
+  return (
+    <div className="kartu tabel-bungkus">
+      <h3>Kelola Iuran Warga <TagFR kode="FR07" aktif={fr} /></h3>
+      {pesan && <div className="banner-sukses">{pesan}</div>}
+      <table>
+        <thead>
+          <tr><th>Nama Warga</th><th>Periode</th><th>Status</th><th>Cara Bayar</th></tr>
+        </thead>
+        <tbody>
+          {iuran.map((i) => (
+            <tr key={i.id}>
+              <td>{i.nama}</td>
+              <td>{i.bulan}</td>
+              <td>
+                <select value={i.status} onChange={(e) => ubahStatusIuran(i.id, e.target.value)}>
+                  <option>Belum Lunas</option>
+                  <option>Lunas</option>
+                </select>
+              </td>
+              <td>
+                {i.status === 'Lunas' ? (
+                  <select value={i.metode === '—' ? METODE_IURAN[0] : i.metode} onChange={(e) => ubahMetodeIuran(i.id, e.target.value)}>
+                    {METODE_IURAN.map((m) => (
+                      <option key={m}>{m}</option>
+                    ))}
+                  </select>
+                ) : (
+                  '—'
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="kecil abu">Daftar ini hanya tampil untuk pengurus. Warga hanya melihat status iurannya sendiri.</p>
+    </div>
+  )
+}
+
 // Halaman Kas & Iuran: rekap per periode, daftar transaksi dengan bukti dan audit log,
 // serta formulir catat transaksi untuk pengurus.
-function HalamanKas({ peran }) {
+function HalamanKas({ peran, fr }) {
   const [transaksi, setTransaksi] = useState(TRANSAKSI)
   const [periode, setPeriode] = useState('November 2026')
   const [ketBaru, setKetBaru] = useState('')
+  const [jenisBaru, setJenisBaru] = useState('Pemasukan')
+  const [kategoriBaru, setKategoriBaru] = useState('')
   const [nominalBaru, setNominalBaru] = useState('')
   const [pesan, setPesan] = useState('')
 
   const totalMasuk = transaksi.filter((t) => t.jenis === 'Pemasukan').reduce((s, t) => s + t.nominal, 0)
   const totalKeluar = transaksi.filter((t) => t.jenis === 'Pengeluaran').reduce((s, t) => s + t.nominal, 0)
 
-  // Mencatat transaksi pemasukan baru beserta catatan audit log-nya.
+  // Mencatat transaksi baru (pemasukan atau pengeluaran) beserta catatan audit log-nya.
   function catatTransaksi(e) {
     e.preventDefault()
     const nominal = parseInt(nominalBaru, 10)
     if (!ketBaru.trim() || !nominal) return
     setTransaksi([
-      { id: Date.now(), tanggal: '2 Des 2026', keterangan: ketBaru, jenis: 'Pemasukan', nominal, bukti: 'bukti-baru.jpg', diubahOleh: peran, diubahPada: '2 Des 2026' },
+      { id: Date.now(), tanggal: '2 Des 2026', keterangan: ketBaru, kategori: kategoriBaru.trim() || 'Lainnya', jenis: jenisBaru, nominal, bukti: 'bukti-baru.jpg', diubahOleh: peran, diubahPada: '2 Des 2026' },
       ...transaksi,
     ])
     setKetBaru('')
+    setKategoriBaru('')
     setNominalBaru('')
     setPesan('Transaksi berhasil disimpan.')
   }
@@ -238,6 +315,7 @@ function HalamanKas({ peran }) {
       <h2>Kas & Iuran Transparan</h2>
       {pesan && <div className="banner-sukses">{pesan}</div>}
       <div className="kartu">
+        <TagFR kode="FR06" aktif={fr} />
         <label>
           Periode laporan
           <select value={periode} onChange={(e) => setPeriode(e.target.value)}>
@@ -262,16 +340,27 @@ function HalamanKas({ peran }) {
           <p className={t.jenis === 'Pemasukan' ? 'hijau-teks' : 'merah-teks'}>
             {t.jenis === 'Pemasukan' ? '+' : '−'}{formatRupiah(t.nominal)}
           </p>
-          <p className="kecil abu">{t.tanggal} • Bukti: {t.bukti}</p>
+          <p className="kecil abu">{t.tanggal} • Kategori: {t.kategori} • Bukti: {t.bukti} <TagFR kode="FR05" aktif={fr} /></p>
           <p className="kecil abu">Diubah oleh {t.diubahOleh} pada {t.diubahPada}</p>
         </article>
       ))}
       {peran !== 'Warga' && (
         <form className="kartu" onSubmit={catatTransaksi}>
-          <h3>Catat Transaksi (Pengurus)</h3>
+          <h3>Catat Transaksi (Pengurus) <TagFR kode="FR05" aktif={fr} /></h3>
           <label>
             Keterangan transaksi
             <input value={ketBaru} onChange={(e) => setKetBaru(e.target.value)} placeholder="Contoh: Iuran warga" />
+          </label>
+          <label>
+            Jenis transaksi
+            <select value={jenisBaru} onChange={(e) => setJenisBaru(e.target.value)}>
+              <option>Pemasukan</option>
+              <option>Pengeluaran</option>
+            </select>
+          </label>
+          <label>
+            Kategori transaksi
+            <input value={kategoriBaru} onChange={(e) => setKategoriBaru(e.target.value)} placeholder="Contoh: Iuran Warga / Operasional" />
           </label>
           <label>
             Nominal (Rp)
@@ -284,8 +373,9 @@ function HalamanKas({ peran }) {
           <button className="btn-utama" type="submit">Simpan Transaksi</button>
         </form>
       )}
+      {peran !== 'Warga' && <PanelIuranWarga fr={fr} />}
       <article className="kartu">
-        <h3>Status Iuran Saya</h3>
+        <h3>Status Iuran Saya <TagFR kode="FR08" aktif={fr} /></h3>
         {IURAN_SAYA.map((i) => (
           <div className="baris" key={i.bulan}>
             <span>{i.bulan}</span>
@@ -298,7 +388,7 @@ function HalamanKas({ peran }) {
 }
 
 // Langkah 2 Layanan: formulir ajukan layanan dengan validasi kolom wajib dan berkas.
-function FormulirLayanan({ onTerkirim }) {
+function FormulirLayanan({ onTerkirim, fr }) {
   const [jenis, setJenis] = useState('Pengaduan')
   const [judul, setJudul] = useState('')
   const [keterangan, setKeterangan] = useState('')
@@ -340,7 +430,7 @@ function FormulirLayanan({ onTerkirim }) {
 
   return (
     <form className="kartu" onSubmit={kirim}>
-      <h3>Langkah 2 — Formulir Ajukan Layanan</h3>
+      <h3>Langkah 2 — Formulir Ajukan Layanan <TagFR kode="FR09" aktif={fr} /> <TagFR kode="FR10" aktif={fr} /></h3>
       {adaGalat && <div className="banner-error">Ada kolom yang belum benar. Mohon periksa kembali isian berwarna merah.</div>}
       <label>
         Jenis Pengajuan
@@ -371,7 +461,7 @@ function FormulirLayanan({ onTerkirim }) {
 }
 
 // Detail tiket: nomor tiket, badge status, linimasa riwayat, dan panel pengurus.
-function DetailTiket({ tiket, peran, onUbahStatus }) {
+function DetailTiket({ tiket, peran, onUbahStatus, fr }) {
   const [statusBaru, setStatusBaru] = useState(tiket.status)
   const [catatan, setCatatan] = useState('')
 
@@ -402,7 +492,7 @@ function DetailTiket({ tiket, peran, onUbahStatus }) {
       </ol>
       {peran !== 'Warga' && (
         <div className="panel-pengurus">
-          <h4>Panel Pengurus — Perbarui Status</h4>
+          <h4>Panel Pengurus — Perbarui Status <TagFR kode="FR11" aktif={fr} /></h4>
           <label>
             Status baru
             <select value={statusBaru} onChange={(e) => setStatusBaru(e.target.value)}>
@@ -423,7 +513,7 @@ function DetailTiket({ tiket, peran, onUbahStatus }) {
 }
 
 // Halaman Layanan Warga: alur 3 langkah (daftar & lacak, formulir, konfirmasi & pelacakan).
-function HalamanLayanan({ peran }) {
+function HalamanLayanan({ peran, fr }) {
   const [tiket, setTiket] = useState(TIKET_AWAL)
   const [langkah, setLangkah] = useState(1)
   const [lacak, setLacak] = useState('')
@@ -479,7 +569,7 @@ function HalamanLayanan({ peran }) {
       {langkah === 1 && (
         <>
           <div className="kartu">
-            <h3>Lacak Nomor Tiket</h3>
+            <h3>Lacak Nomor Tiket <TagFR kode="FR12" aktif={fr} /></h3>
             <div className="baris-input">
               <input value={lacak} onChange={(e) => setLacak(e.target.value)} placeholder="Contoh: WKU-2026-014" />
               <button className="btn-utama" onClick={lacakTiket}>Lacak</button>
@@ -491,14 +581,14 @@ function HalamanLayanan({ peran }) {
           </div>
           <button className="btn-utama lebar besar" onClick={() => setLangkah(2)}>+ Ajukan Layanan Baru</button>
           {daftarTampil.map((t) => (
-            <DetailTiket key={t.nomor} tiket={t} peran={peran} onUbahStatus={ubahStatus} />
+            <DetailTiket key={t.nomor} tiket={t} peran={peran} onUbahStatus={ubahStatus} fr={fr} />
           ))}
         </>
       )}
 
       {langkah === 2 && (
         <>
-          <FormulirLayanan onTerkirim={terimaPengajuan} />
+          <FormulirLayanan onTerkirim={terimaPengajuan} fr={fr} />
           <button className="btn-teks" onClick={() => setLangkah(1)}>← Kembali ke daftar</button>
         </>
       )}
@@ -506,7 +596,7 @@ function HalamanLayanan({ peran }) {
       {langkah === 3 && tiketBaru && (
         <>
           <div className="banner-sukses">Data berhasil disimpan. Pengajuan Anda sudah tercatat.</div>
-          <DetailTiket tiket={tiket.find((t) => t.nomor === tiketBaru.nomor) || tiketBaru} peran={peran} onUbahStatus={ubahStatus} />
+          <DetailTiket tiket={tiket.find((t) => t.nomor === tiketBaru.nomor) || tiketBaru} peran={peran} onUbahStatus={ubahStatus} fr={fr} />
           <button className="btn-utama lebar" onClick={() => setLangkah(1)}>Lihat Semua Pengajuan</button>
         </>
       )}
@@ -515,7 +605,7 @@ function HalamanLayanan({ peran }) {
 }
 
 // Panel Admin RT: manajemen akun, pengaturan hak akses, dan pengaturan dasar lingkungan.
-function HalamanAdmin() {
+function HalamanAdmin({ fr }) {
   const [akun, setAkun] = useState(AKUN_AWAL)
   const [pesan, setPesan] = useState('')
 
@@ -527,7 +617,7 @@ function HalamanAdmin() {
 
   return (
     <div className="kolom lebar-konten">
-      <h2>Panel Admin RT</h2>
+      <h2>Panel Admin RT <TagFR kode="FR02" aktif={fr} /></h2>
       {pesan && <div className="banner-sukses">{pesan}</div>}
       <div className="kartu tabel-bungkus">
         <h3>Manajemen Akun Warga</h3>
@@ -574,6 +664,7 @@ export default function App() {
   const [peran, setPeran] = useState('Warga')
   const [layar, setLayar] = useState('beranda')
   const [cari, setCari] = useState('')
+  const [tampilFR, setTampilFR] = useState(false)
 
   const menu = useMemo(
     () => [
@@ -595,7 +686,7 @@ export default function App() {
     setLayar(id)
   }
 
-  if (!masuk) return <HalamanMasuk onMasuk={() => setMasuk(true)} />
+  if (!masuk) return <HalamanMasuk onMasuk={() => setMasuk(true)} fr={tampilFR} onUbahFR={setTampilFR} />
 
   return (
     <div className="app">
@@ -611,6 +702,10 @@ export default function App() {
           placeholder="Cari pengumuman, agenda, atau nomor tiket…"
         />
         <div className="baris">
+          <label className="saklar-fr sembunyi-mobile" title="Tampilkan anotasi kode FR01–FR13 untuk presentasi">
+            <input type="checkbox" checked={tampilFR} onChange={(e) => setTampilFR(e.target.checked)} />
+            Anotasi FR
+          </label>
           <span className="ikon-btn" title="Notifikasi">🔔</span>
           <select className="pilih-peran" value={peran} onChange={(e) => setPeran(e.target.value)} title="Ganti peran (mode peninjau)">
             <option>Warga</option>
@@ -633,11 +728,11 @@ export default function App() {
       </nav>
 
       <main className="konten">
-        {layar === 'beranda' && <HalamanBeranda setLayar={setLayar} />}
-        {layar === 'info' && <HalamanInfo peran={peran} />}
-        {layar === 'kas' && <HalamanKas peran={peran} />}
-        {layar === 'layanan' && <HalamanLayanan peran={peran} />}
-        {layar === 'admin' && <HalamanAdmin />}
+        {layar === 'beranda' && <HalamanBeranda setLayar={setLayar} fr={tampilFR} />}
+        {layar === 'info' && <HalamanInfo peran={peran} fr={tampilFR} />}
+        {layar === 'kas' && <HalamanKas peran={peran} fr={tampilFR} />}
+        {layar === 'layanan' && <HalamanLayanan peran={peran} fr={tampilFR} />}
+        {layar === 'admin' && <HalamanAdmin fr={tampilFR} />}
         {layar === 'ditolak' && <HalamanAksesDitolak onKembali={() => setLayar('beranda')} />}
       </main>
 

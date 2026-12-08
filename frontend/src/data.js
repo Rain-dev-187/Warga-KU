@@ -1,5 +1,5 @@
 // Data contoh WargaKu (RT 05 / RW 03) untuk keperluan prototipe dan presentasi.
-// Semua data bersifat dummy dan aman diganti dengan data asli dari backend Laravel nanti.
+// Semua data bersifat dummy dan aman diganti dengan data asli dari backend nanti.
 
 // Daftar pengumuman terbaru dari pengurus RT.
 export const PENGUMUMAN = [
@@ -47,12 +47,13 @@ export const KAS = {
   pengeluaran: [1600000, 1900000, 1750000],
 }
 
-// Daftar transaksi kas terbaru beserta bukti dan riwayat perubahannya (audit log).
+// Daftar transaksi kas terbaru beserta kategori, bukti, dan riwayat perubahannya (audit log).
 export const TRANSAKSI = [
   {
     id: 1,
     tanggal: '28 Nov 2026',
     keterangan: 'Iuran warga bulan November (48 KK)',
+    kategori: 'Iuran Warga',
     jenis: 'Pemasukan',
     nominal: 2400000,
     bukti: 'kwitansi-iuran-nov.jpg',
@@ -63,6 +64,7 @@ export const TRANSAKSI = [
     id: 2,
     tanggal: '25 Nov 2026',
     keterangan: 'Perbaikan lampu jalan gang 3',
+    kategori: 'Operasional',
     jenis: 'Pengeluaran',
     nominal: 450000,
     bukti: 'nota-lampu-gang3.jpg',
@@ -73,6 +75,7 @@ export const TRANSAKSI = [
     id: 3,
     tanggal: '20 Nov 2026',
     keterangan: 'Konsumsi rapat warga',
+    kategori: 'Konsumsi Kegiatan',
     jenis: 'Pengeluaran',
     nominal: 300000,
     bukti: 'nota-konsumsi-rapat.jpg',
@@ -89,8 +92,20 @@ export const IURAN_SAYA = [
   { bulan: 'Desember 2026', status: 'Belum Lunas' },
 ]
 
-// Enam status tiket layanan sesuai alur penanganan pengurus.
-export const STATUS_TIKET = ['Diajukan', 'Diterima', 'Diproses', 'Perlu Perbaikan', 'Selesai', 'Ditolak']
+// Data iuran seluruh warga untuk panel pengurus: status pembayaran dan cara bayar yang tercatat.
+// Daftar ini hanya tampil untuk Pengurus RT dan Admin RT, tidak untuk warga lain.
+export const IURAN_WARGA = [
+  { id: 1, nama: 'Budi Santoso', bulan: 'Desember 2026', status: 'Belum Lunas', metode: '—' },
+  { id: 2, nama: 'Dewi Lestari', bulan: 'Desember 2026', status: 'Lunas', metode: 'Transfer (terverifikasi)' },
+  { id: 3, nama: 'Agus Prasetyo', bulan: 'Desember 2026', status: 'Lunas', metode: 'Tunai' },
+  { id: 4, nama: 'Sari Wulandari', bulan: 'Desember 2026', status: 'Belum Lunas', metode: '—' },
+]
+
+// Pilihan cara pembayaran iuran yang dapat dicatat pengurus saat memverifikasi pembayaran.
+export const METODE_IURAN = ['Tunai', 'Transfer (terverifikasi)']
+
+// Enam status tiket layanan sesuai daftar status pada proposal (FR11).
+export const STATUS_TIKET = ['Diajukan', 'Diterima', 'Diproses', 'Perlu Perbaikan/Menunggu Informasi', 'Selesai', 'Ditolak']
 
 // Riwayat pengajuan layanan milik warga yang sedang masuk.
 export const TIKET_AWAL = [
@@ -124,11 +139,11 @@ export const TIKET_AWAL = [
     jenis: 'Lainnya',
     judul: 'Usulan penambahan tempat sampah',
     keterangan: 'Di ujung gang 2 belum ada tempat sampah bersama.',
-    status: 'Perlu Perbaikan',
+    status: 'Perlu Perbaikan/Menunggu Informasi',
     riwayat: [
       { status: 'Diajukan', waktu: '18 Nov 2026, 16.22', catatan: 'Pengajuan diterima sistem.' },
       { status: 'Diterima', waktu: '18 Nov 2026, 19.47', catatan: 'Diterima Ketua RT 05.' },
-      { status: 'Perlu Perbaikan', waktu: '19 Nov 2026, 10.11', catatan: 'Mohon lengkapi foto lokasi yang diusulkan.' },
+      { status: 'Perlu Perbaikan/Menunggu Informasi', waktu: '19 Nov 2026, 10.11', catatan: 'Mohon lengkapi foto lokasi yang diusulkan.' },
     ],
   },
 ]
