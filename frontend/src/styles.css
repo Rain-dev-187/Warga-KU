@@ -195,10 +195,10 @@ textarea { min-height: auto; }
 }
 .logo { font-size: 22px; font-weight: 800; color: var(--teal); letter-spacing: -0.02em; }
 .logo-besar { font-size: 32px; font-weight: 800; color: var(--teal); text-align: center; letter-spacing: -0.02em; }
-.logo-img { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; vertical-align: middle; }
+.logo-img { width: 56px; height: 56px; border-radius: 50%; object-fit: cover; vertical-align: middle; }
 .logo-img-besar { width: 92px; height: 92px; border-radius: 50%; object-fit: cover; display: block; margin: 0 auto 10px; }
 .tagline { text-align: center; color: var(--abu); margin-bottom: 20px; }
-.merek { display: flex; align-items: baseline; gap: 10px; }
+.merek { display: flex; align-items: center; gap: 10px; }
 .cari { max-width: 420px; margin-top: 0; }
 .ikon-btn {
   font-size: 20px;
