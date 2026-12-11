@@ -390,3 +390,221 @@ td select { margin-top: 0; min-height: 40px; }
   .topbar { padding: 10px 14px; }
   .kartu { padding: 16px; }
 }
+
+/* ============================================================
+   Penambahan UI 2026-12-11: banner sapaan, statistik, aksi cepat,
+   umpan aktivitas, bilah progres, chip saring, lencana tanggal,
+   rincian kategori kas, keunggulan halaman masuk, kaki halaman.
+   Warna mengikuti merek WargaKu (hijau–teal–biru pada logo).
+   ============================================================ */
+
+/* Konten tidak lagi perlu ruang bawah besar; kaki halaman yang
+   memberi jarak aman dari navigasi bawah di mobile. */
+.konten { padding-bottom: 8px; }
+
+/* ---------- Beranda: banner sapaan ---------- */
+.banner-sapaan {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  background: linear-gradient(120deg, #15803d 0%, var(--teal) 48%, #1d4ed8 115%);
+  color: #fff;
+  border-radius: var(--radius);
+  padding: 24px 26px;
+  margin-bottom: 18px;
+  box-shadow: var(--bayang-angkat);
+}
+.banner-logo {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 3px solid rgba(255, 255, 255, 0.55);
+}
+.banner-judul { font-size: 24px; margin-bottom: 4px; }
+.banner-teks { margin: 0; color: rgba(255, 255, 255, 0.92); max-width: 640px; }
+
+/* ---------- Beranda: baris statistik ---------- */
+.baris-statistik {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 14px;
+  margin-bottom: 18px;
+  align-items: stretch;
+}
+.kartu-statistik {
+  background: var(--putih);
+  border: 1px solid var(--garis);
+  border-radius: var(--radius);
+  padding: 16px;
+  box-shadow: var(--bayang-kartu);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.statistik-ikon { font-size: 22px; margin-bottom: 4px; }
+.statistik-nilai { font-size: 21px; font-weight: 800; color: var(--teal-gelap); letter-spacing: -0.01em; }
+
+/* ---------- Beranda: aksi cepat ---------- */
+.aksi-cepat {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 14px;
+  margin-bottom: 22px;
+}
+.kartu-aksi {
+  background: var(--putih);
+  border: 1px solid var(--garis);
+  border-radius: var(--radius);
+  padding: 16px;
+  box-shadow: var(--bayang-kartu);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  text-align: left;
+  font-size: 15px;
+  color: var(--teks);
+  transition: transform 180ms var(--ease-out), box-shadow 180ms var(--ease-out), border-color 180ms var(--ease-out);
+}
+.kartu-aksi:hover { transform: translateY(-2px); box-shadow: var(--bayang-angkat); border-color: var(--teal); }
+.kartu-aksi:active { transform: scale(0.98); }
+.aksi-ikon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: var(--teal-terang);
+  font-size: 21px;
+  margin-bottom: 8px;
+}
+
+/* ---------- Bilah progres (iuran & target kas) ---------- */
+.bilah-progres {
+  height: 10px;
+  background: var(--latar-2);
+  border-radius: 999px;
+  overflow: hidden;
+  margin: 8px 0 12px;
+}
+@keyframes isi-progres {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+.bilah-isi {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--teal), #1d4ed8);
+  transform-origin: left;
+  animation: isi-progres 640ms var(--ease-out);
+}
+
+/* ---------- Beranda: umpan aktivitas ---------- */
+.umpan-aktivitas { list-style: none; margin: 4px 0 0; padding: 0; }
+.umpan-aktivitas li {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 10px 0;
+  border-top: 1px dashed var(--garis-kuat);
+}
+.umpan-aktivitas li:first-child { border-top: none; padding-top: 2px; }
+.umpan-aktivitas p { margin: 0; font-size: 14.5px; }
+.aktivitas-ikon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--teal-terang);
+  font-size: 17px;
+  flex-shrink: 0;
+}
+
+/* ---------- Kartu agenda + lencana tanggal ---------- */
+.kartu-agenda { display: flex; align-items: center; gap: 16px; }
+.kartu-agenda p { margin: 0; }
+.lencana-tanggal {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  background: var(--teal-terang);
+  color: var(--teal-gelap);
+  flex-shrink: 0;
+  line-height: 1.1;
+}
+.lencana-tanggal strong { font-size: 21px; font-weight: 800; }
+.lencana-tanggal span { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; }
+
+/* ---------- Info: chip penyaring kategori ---------- */
+.chip-saring { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.chip {
+  background: var(--putih);
+  border: 1px solid var(--garis-kuat);
+  border-radius: 999px;
+  padding: 8px 16px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--abu);
+  min-height: 40px;
+  transition: transform 160ms var(--ease-out), background-color 160ms var(--ease-out), color 160ms var(--ease-out), border-color 160ms var(--ease-out);
+}
+.chip:hover { border-color: var(--teal); color: var(--teal-gelap); }
+.chip:active { transform: scale(0.96); }
+.chip.aktif { background: var(--teal); border-color: var(--teal); color: #fff; }
+
+/* ---------- Kas: rincian kategori + target ---------- */
+.rincian-kategori { margin-bottom: 14px; }
+.bilah-kategori {
+  height: 9px;
+  border-radius: 999px;
+  margin-top: 5px;
+  min-width: 10px;
+  transform-origin: left;
+  animation: isi-progres 560ms var(--ease-out);
+}
+.bilah-kategori.masuk { background: var(--teal); }
+.bilah-kategori.keluar { background: #f59e0b; }
+.target-kas { border-top: 2px solid var(--latar-2); margin-top: 16px; padding-top: 14px; }
+.target-kas p { margin: 0; }
+
+/* ---------- Kaki halaman ---------- */
+.kaki-halaman {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  border-top: 1px solid var(--garis);
+  padding: 22px 20px 28px;
+  margin-top: 10px;
+  text-align: left;
+}
+.kaki-teks { display: flex; flex-direction: column; }
+
+/* ---------- Responsif tambahan: mobile (maks. 700px) ---------- */
+@media (max-width: 700px) {
+  .konten { padding-bottom: 8px; }
+  .banner-sapaan { flex-direction: column; text-align: center; padding: 22px 18px; }
+  .banner-judul { font-size: 21px; }
+  .baris-statistik { grid-template-columns: repeat(2, 1fr); }
+  .aksi-cepat { grid-template-columns: repeat(2, 1fr); }
+  .kaki-halaman { padding-bottom: 104px; }
+}
+
+/* Kotak centang saklar FR: ukuran wajar, tidak mengikuti lebar kolom isian */
+.saklar-fr input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  min-height: auto;
+  margin: 0;
+  accent-color: var(--teal);
+  flex-shrink: 0;
+}

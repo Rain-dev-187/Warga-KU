@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { AGENDA, AKUN_AWAL, IURAN_SAYA, IURAN_WARGA, KAS, METODE_IURAN, PENGUMUMAN, STATUS_TIKET, TIKET_AWAL, TRANSAKSI } from './data.js'
+import { AGENDA, AKTIVITAS_TERAKHIR, AKUN_AWAL, IURAN_SAYA, IURAN_WARGA, KAS, METODE_IURAN, PENGUMUMAN, RINGKASAN_RT, STATUS_TIKET, TARGET_KAS, TIKET_AWAL, TRANSAKSI } from './data.js'
 
 // Memformat angka menjadi format mata uang Rupiah.
 function formatRupiah(angka) {
@@ -118,31 +118,150 @@ function GrafikKas() {
   )
 }
 
+// Menentukan sapaan berdasarkan jam saat halaman dibuka.
+function sapaanWaktu() {
+  const jam = new Date().getHours()
+  if (jam < 11) return 'Selamat pagi'
+  if (jam < 15) return 'Selamat siang'
+  if (jam < 19) return 'Selamat sore'
+  return 'Selamat malam'
+}
+
+// Banner sapaan Beranda: logo, sapaan, nama lingkungan, dan ringkasan singkat.
+function BannerSapaan() {
+  return (
+    <section className="banner-sapaan">
+      <img className="banner-logo" src="/logo-wargaku.svg" alt="Logo WargaKu" />
+      <div>
+        <h2 className="banner-judul">{sapaanWaktu()}, Warga {RINGKASAN_RT.namaLingkungan}!</h2>
+        <p className="banner-teks">
+          Kas lingkungan sehat, {RINGKASAN_RT.tiketAktif} tiket layanan sedang ditangani, dan iuran Desember
+          sudah lunas dari {RINGKASAN_RT.kkLunasDesember} dari {RINGKASAN_RT.totalKK} KK.
+        </p>
+      </div>
+    </section>
+  )
+}
+
+// Baris statistik lingkungan: total KK, saldo kas, tiket aktif, dan iuran lunas.
+function BarisStatistik({ fr }) {
+  const persenLunas = Math.round((RINGKASAN_RT.kkLunasDesember / RINGKASAN_RT.totalKK) * 100)
+  const statistik = [
+    { ikon: '🏘️', nilai: `${RINGKASAN_RT.totalKK} KK`, label: 'Total Kepala Keluarga' },
+    { ikon: '💰', nilai: formatRupiah(KAS.saldo), label: 'Saldo Kas Bersama' },
+    { ikon: '🎫', nilai: `${RINGKASAN_RT.tiketAktif} tiket`, label: 'Layanan Sedang Diproses' },
+    { ikon: '✅', nilai: `${persenLunas}%`, label: 'Iuran Desember Lunas' },
+  ]
+  return (
+    <section className="baris-statistik" aria-label="Statistik lingkungan">
+      {statistik.map((s) => (
+        <article className="kartu-statistik" key={s.label}>
+          <span className="statistik-ikon" aria-hidden="true">{s.ikon}</span>
+          <strong className="statistik-nilai">{s.nilai}</strong>
+          <span className="kecil abu">{s.label}</span>
+        </article>
+      ))}
+      <TagFR kode="FR06" aktif={fr} />
+    </section>
+  )
+}
+
+// Kartu jalan pintas ke layar yang paling sering dibuka warga.
+function AksiCepat({ setLayar, fr }) {
+  const aksi = [
+    { ikon: '🎫', judul: 'Ajukan Layanan', deskripsi: 'Pengaduan & permohonan surat', layar: 'layanan', kodeFR: 'FR09' },
+    { ikon: '💰', judul: 'Kas & Iuran', deskripsi: 'Saldo dan status iuran Anda', layar: 'kas', kodeFR: 'FR06' },
+    { ikon: '📢', judul: 'Pengumuman', deskripsi: 'Info & agenda terbaru RT', layar: 'info', kodeFR: 'FR04' },
+    { ikon: '🔍', judul: 'Lacak Tiket', deskripsi: 'Pantau status pengajuan Anda', layar: 'layanan', kodeFR: 'FR12' },
+  ]
+  return (
+    <section className="aksi-cepat" aria-label="Aksi cepat">
+      {aksi.map((a) => (
+        <button className="kartu-aksi" key={a.judul} onClick={() => setLayar(a.layar)}>
+          <span className="aksi-ikon" aria-hidden="true">{a.ikon}</span>
+          <strong>{a.judul} <TagFR kode={a.kodeFR} aktif={fr} /></strong>
+          <span className="kecil abu">{a.deskripsi}</span>
+        </button>
+      ))}
+    </section>
+  )
+}
+
+// Bilah progres sederhana (tanpa library) untuk iuran dan target kas.
+function BilahProgres({ persen, label }) {
+  const aman = Math.min(100, Math.max(0, persen))
+  return (
+    <div className="bilah-progres" role="progressbar" aria-valuenow={aman} aria-valuemin={0} aria-valuemax={100} aria-label={label}>
+      <div className="bilah-isi" style={{ width: `${aman}%` }} />
+    </div>
+  )
+}
+
+// Umpan aktivitas terakhir lingkungan di Beranda.
+function UmpanAktivitas({ fr }) {
+  return (
+    <article className="kartu">
+      <h3>🕘 Aktivitas Terakhir <TagFR kode="FR13" aktif={fr} /></h3>
+      <ul className="umpan-aktivitas">
+        {AKTIVITAS_TERAKHIR.map((a) => (
+          <li key={a.id}>
+            <span className="aktivitas-ikon" aria-hidden="true">{a.ikon}</span>
+            <div>
+              <p>{a.teks}</p>
+              <p className="kecil abu">{a.waktu}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </article>
+  )
+}
+
+// Kartu agenda dengan lencana tanggal (angka hari dan bulan singkat).
+function KartuAgenda({ item }) {
+  return (
+    <article className="kartu kartu-agenda">
+      <div className="lencana-tanggal" aria-hidden="true">
+        <strong>{item.hari}</strong>
+        <span>{item.bulanSingkat}</span>
+      </div>
+      <div>
+        <strong>{item.kegiatan}</strong>
+        <p className="kecil abu">{item.waktu} • {item.tempat}</p>
+      </div>
+    </article>
+  )
+}
+
 // Halaman Beranda warga: grid 2 kolom di desktop, bertumpuk di mobile.
 function HalamanBeranda({ setLayar, fr }) {
+  // Menghitung capaian iuran pribadi untuk bilah progres di kartu Status Iuran Saya.
+  const iuranLunas = IURAN_SAYA.filter((i) => i.status === 'Lunas').length
+  const persenIuranSaya = Math.round((iuranLunas / IURAN_SAYA.length) * 100)
+
   return (
-    <div className="grid-beranda">
+    <>
+      <BannerSapaan />
+      <BarisStatistik fr={fr} />
+      <AksiCepat setLayar={setLayar} fr={fr} />
+      <div className="grid-beranda">
       <div className="kolom">
         <div className="baris judul-seksi">
-          <h2>Pengumuman Terbaru <TagFR kode="FR04" aktif={fr} /></h2>
+          <h2>📢 Pengumuman Terbaru <TagFR kode="FR04" aktif={fr} /></h2>
           <button className="btn-teks" onClick={() => setLayar('info')}>Lihat semua</button>
         </div>
         {PENGUMUMAN.slice(0, 2).map((item) => (
           <KartuPengumuman key={item.id} item={item} />
         ))}
-        <h2 className="judul-seksi">Agenda Mendatang</h2>
+        <h2 className="judul-seksi">📅 Agenda Mendatang</h2>
         {AGENDA.map((a) => (
-          <article className="kartu baris" key={a.id}>
-            <div>
-              <strong>{a.kegiatan}</strong>
-              <p className="kecil abu">{a.waktu} • {a.tempat}</p>
-            </div>
-          </article>
+          <KartuAgenda key={a.id} item={a} />
         ))}
+        <UmpanAktivitas fr={fr} />
       </div>
       <div className="kolom">
         <article className="kartu">
-          <h3>Ringkasan Kas Bersama <TagFR kode="FR06" aktif={fr} /></h3>
+          <h3>💰 Ringkasan Kas Bersama <TagFR kode="FR06" aktif={fr} /></h3>
           <p className="saldo">{formatRupiah(KAS.saldo)}</p>
           <p className="kecil abu">Saldo kas RT 05 saat ini</p>
           <GrafikKas />
@@ -153,7 +272,12 @@ function HalamanBeranda({ setLayar, fr }) {
           <button className="btn-teks" onClick={() => setLayar('kas')}>Lihat detail kas</button>
         </article>
         <article className="kartu">
-          <h3>Status Iuran Saya <TagFR kode="FR08" aktif={fr} /></h3>
+          <h3>🧾 Status Iuran Saya <TagFR kode="FR08" aktif={fr} /></h3>
+          <div className="baris kecil">
+            <span>{iuranLunas} dari {IURAN_SAYA.length} bulan lunas</span>
+            <strong>{persenIuranSaya}%</strong>
+          </div>
+          <BilahProgres persen={persenIuranSaya} label={`Iuran saya lunas ${persenIuranSaya} persen`} />
           {IURAN_SAYA.map((i) => (
             <div className="baris" key={i.bulan}>
               <span>{i.bulan}</span>
@@ -164,7 +288,8 @@ function HalamanBeranda({ setLayar, fr }) {
         </article>
         <button className="btn-utama lebar besar" onClick={() => setLayar('layanan')}>+ Ajukan Layanan <TagFR kode="FR09" aktif={fr} /></button>
       </div>
-    </div>
+      </div>
+    </>
   )
 }
 
@@ -174,6 +299,13 @@ function HalamanInfo({ peran, fr }) {
   const [judulBaru, setJudulBaru] = useState('')
   const [isiBaru, setIsiBaru] = useState('')
   const [pesan, setPesan] = useState('')
+  const [filterKategori, setFilterKategori] = useState('Semua')
+
+  // Daftar kategori unik dari pengumuman yang ada, untuk chip penyaring.
+  const kategoriTersedia = ['Semua', ...new Set(daftar.map((d) => d.kategori))]
+
+  // Pengumuman yang tampil setelah disaring menurut kategori terpilih.
+  const daftarTampil = filterKategori === 'Semua' ? daftar : daftar.filter((d) => d.kategori === filterKategori)
 
   // Menambahkan pengumuman baru ke daftar (khusus Pengurus RT dan Admin RT).
   function buatPengumuman(e) {
@@ -192,7 +324,7 @@ function HalamanInfo({ peran, fr }) {
 
   return (
     <div className="kolom lebar-konten">
-      <h2>Informasi & Agenda RT <TagFR kode="FR04" aktif={fr} /></h2>
+      <h2>📢 Informasi & Agenda RT <TagFR kode="FR04" aktif={fr} /></h2>
       {pesan && <div className="banner-sukses">{pesan}</div>}
       {peran !== 'Warga' && (
         <form className="kartu" onSubmit={buatPengumuman}>
@@ -208,7 +340,25 @@ function HalamanInfo({ peran, fr }) {
           <button className="btn-utama" type="submit">Simpan Pengumuman</button>
         </form>
       )}
-      {daftar.map((item) => (
+      {/* Chip penyaring kategori pengumuman */}
+      <div className="chip-saring" role="group" aria-label="Saring pengumuman menurut kategori">
+        {kategoriTersedia.map((k) => (
+          <button
+            key={k}
+            className={filterKategori === k ? 'chip aktif' : 'chip'}
+            aria-pressed={filterKategori === k}
+            onClick={() => setFilterKategori(k)}
+          >
+            {k}
+          </button>
+        ))}
+      </div>
+      {daftarTampil.length === 0 && (
+        <article className="kartu pusat">
+          <p className="abu">Belum ada pengumuman pada kategori ini.</p>
+        </article>
+      )}
+      {daftarTampil.map((item) => (
         <div key={item.id}>
           <KartuPengumuman item={item} />
           {peran !== 'Warga' && (
@@ -216,12 +366,9 @@ function HalamanInfo({ peran, fr }) {
           )}
         </div>
       ))}
-      <h3>Agenda Kegiatan</h3>
+      <h3>📅 Agenda Kegiatan</h3>
       {AGENDA.map((a) => (
-        <article className="kartu" key={a.id}>
-          <strong>{a.kegiatan}</strong>
-          <p className="kecil abu">{a.waktu} • {a.tempat}</p>
-        </article>
+        <KartuAgenda key={a.id} item={a} />
       ))}
     </div>
   )
@@ -283,6 +430,49 @@ function PanelIuranWarga({ fr }) {
   )
 }
 
+// Rincian kas per kategori: bilah mini pemasukan dan pengeluaran dari daftar transaksi,
+// ditambah bilah progres target penggalangan kas lingkungan.
+function RincianKategori({ transaksi, fr }) {
+  // Mengelompokkan total nominal transaksi menurut kategori dan jenisnya.
+  const perKategori = {}
+  transaksi.forEach((t) => {
+    if (!perKategori[t.kategori]) perKategori[t.kategori] = { masuk: 0, keluar: 0 }
+    if (t.jenis === 'Pemasukan') perKategori[t.kategori].masuk += t.nominal
+    else perKategori[t.kategori].keluar += t.nominal
+  })
+  const barisKategori = Object.entries(perKategori)
+  const maks = Math.max(...barisKategori.flatMap(([, v]) => [v.masuk, v.keluar]), 1)
+  const persenTarget = Math.round((TARGET_KAS.terkumpul / TARGET_KAS.target) * 100)
+
+  return (
+    <article className="kartu">
+      <h3>📊 Rincian per Kategori <TagFR kode="FR06" aktif={fr} /></h3>
+      {barisKategori.map(([kategori, v]) => (
+        <div className="rincian-kategori" key={kategori}>
+          <div className="baris kecil">
+            <strong>{kategori}</strong>
+            <span>
+              {v.masuk > 0 && <span className="hijau-teks">+{formatRupiah(v.masuk)}</span>}
+              {v.masuk > 0 && v.keluar > 0 && <span className="abu"> • </span>}
+              {v.keluar > 0 && <span className="merah-teks">−{formatRupiah(v.keluar)}</span>}
+            </span>
+          </div>
+          {v.masuk > 0 && <div className="bilah-kategori masuk" style={{ width: `${(v.masuk / maks) * 100}%` }} />}
+          {v.keluar > 0 && <div className="bilah-kategori keluar" style={{ width: `${(v.keluar / maks) * 100}%` }} />}
+        </div>
+      ))}
+      <div className="target-kas">
+        <div className="baris kecil">
+          <strong>🎯 Target Kas: {TARGET_KAS.judul}</strong>
+          <strong>{persenTarget}%</strong>
+        </div>
+        <BilahProgres persen={persenTarget} label={`Target kas tercapai ${persenTarget} persen`} />
+        <p className="kecil abu">Terkumpul {formatRupiah(TARGET_KAS.terkumpul)} dari target {formatRupiah(TARGET_KAS.target)}.</p>
+      </div>
+    </article>
+  )
+}
+
 // Halaman Kas & Iuran: rekap per periode, daftar transaksi dengan bukti dan audit log,
 // serta formulir catat transaksi untuk pengurus.
 function HalamanKas({ peran, fr }) {
@@ -314,7 +504,7 @@ function HalamanKas({ peran, fr }) {
 
   return (
     <div className="kolom lebar-konten">
-      <h2>Kas & Iuran Transparan</h2>
+      <h2>💰 Kas & Iuran Transparan</h2>
       {pesan && <div className="banner-sukses">{pesan}</div>}
       <div className="kartu">
         <TagFR kode="FR06" aktif={fr} />
@@ -333,6 +523,7 @@ function HalamanKas({ peran, fr }) {
         </div>
         <p className="kecil abu">Periode terpilih: {periode}</p>
       </div>
+      <RincianKategori transaksi={transaksi} fr={fr} />
       {transaksi.map((t) => (
         <article className="kartu" key={t.id}>
           <div className="baris">
@@ -377,7 +568,7 @@ function HalamanKas({ peran, fr }) {
       )}
       {peran !== 'Warga' && <PanelIuranWarga fr={fr} />}
       <article className="kartu">
-        <h3>Status Iuran Saya <TagFR kode="FR08" aktif={fr} /></h3>
+        <h3>🧾 Status Iuran Saya <TagFR kode="FR08" aktif={fr} /></h3>
         {IURAN_SAYA.map((i) => (
           <div className="baris" key={i.bulan}>
             <span>{i.bulan}</span>
@@ -561,7 +752,7 @@ function HalamanLayanan({ peran, fr }) {
 
   return (
     <div className="kolom lebar-konten">
-      <h2>Layanan Warga</h2>
+      <h2>🎫 Layanan Warga</h2>
       <div className="stepper">
         <span className={langkah === 1 ? 'aktif' : ''}>1. Daftar & Lacak</span>
         <span className={langkah === 2 ? 'aktif' : ''}>2. Formulir</span>
@@ -619,7 +810,7 @@ function HalamanAdmin({ fr }) {
 
   return (
     <div className="kolom lebar-konten">
-      <h2>Panel Admin RT <TagFR kode="FR02" aktif={fr} /></h2>
+      <h2>⚙️ Panel Admin RT <TagFR kode="FR02" aktif={fr} /></h2>
       {pesan && <div className="banner-sukses">{pesan}</div>}
       <div className="kartu tabel-bungkus">
         <h3>Manajemen Akun Warga</h3>
@@ -657,6 +848,19 @@ function HalamanAdmin({ fr }) {
         <button className="btn-utama" onClick={() => setPesan('Pengaturan lingkungan berhasil disimpan.')}>Simpan Pengaturan</button>
       </div>
     </div>
+  )
+}
+
+// Kaki halaman aplikasi: merek, nama lingkungan, dan tagline WargaKu.
+function KakiHalaman() {
+  return (
+    <footer className="kaki-halaman">
+      <img className="logo-img" src="/logo-wargaku.svg" alt="Logo WargaKu" />
+      <div className="kaki-teks">
+        <strong>WargaKu</strong>
+        <span className="kecil abu">RT 05 / RW 03 — Satu Lingkungan, Satu Keterhubungan</span>
+      </div>
+    </footer>
   )
 }
 
@@ -739,6 +943,8 @@ export default function App() {
         {layar === 'admin' && <HalamanAdmin fr={tampilFR} />}
         {layar === 'ditolak' && <HalamanAksesDitolak onKembali={() => setLayar('beranda')} />}
       </main>
+
+      <KakiHalaman />
 
       <nav className="bottom-nav">
         {menu.slice(0, 4).map((m) => (

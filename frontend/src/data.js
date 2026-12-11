@@ -33,11 +33,36 @@ export const PENGUMUMAN = [
 ]
 
 // Daftar agenda kegiatan yang akan datang.
+// Kolom hari dan bulanSingkat dipakai lencana tanggal pada kartu agenda.
 export const AGENDA = [
-  { id: 1, kegiatan: 'Kerja Bakti Selokan', waktu: 'Minggu, 6 Des 2026 • 07.00', tempat: 'Pos Ronda RT 05' },
-  { id: 2, kegiatan: 'Ronda Malam Kelompok B', waktu: 'Sabtu, 12 Des 2026 • 22.00', tempat: 'Pos Ronda RT 05' },
-  { id: 3, kegiatan: 'Rapat Warga Akhir Tahun', waktu: 'Minggu, 20 Des 2026 • 19.30', tempat: 'Balai Warga RW 03' },
+  { id: 1, kegiatan: 'Kerja Bakti Selokan', waktu: 'Minggu, 6 Des 2026 • 07.00', tempat: 'Pos Ronda RT 05', hari: '6', bulanSingkat: 'Des' },
+  { id: 2, kegiatan: 'Ronda Malam Kelompok B', waktu: 'Sabtu, 12 Des 2026 • 22.00', tempat: 'Pos Ronda RT 05', hari: '12', bulanSingkat: 'Des' },
+  { id: 3, kegiatan: 'Rapat Warga Akhir Tahun', waktu: 'Minggu, 20 Des 2026 • 19.30', tempat: 'Balai Warga RW 03', hari: '20', bulanSingkat: 'Des' },
 ]
+
+// Ringkasan lingkungan untuk banner sapaan dan baris statistik di Beranda.
+export const RINGKASAN_RT = {
+  namaLingkungan: 'RT 05 / RW 03',
+  totalKK: 128,
+  kkLunasDesember: 112,
+  tiketAktif: 7,
+}
+
+// Aktivitas terakhir lingkungan untuk umpan aktivitas di Beranda.
+export const AKTIVITAS_TERAKHIR = [
+  { id: 1, ikon: '🎫', teks: 'Tiket WKU-2026-014 (lampu jalan gang 3) diperbarui menjadi Diproses.', waktu: '2 jam lalu' },
+  { id: 2, ikon: '💰', teks: 'Bendahara mencatat iuran warga bulan November dari 48 KK.', waktu: 'Kemarin, 19.42' },
+  { id: 3, ikon: '📢', teks: 'Ketua RT menerbitkan pengumuman jadwal pemadaman listrik bergilir.', waktu: 'Kemarin, 18.05' },
+  { id: 4, ikon: '✅', teks: 'Surat keterangan domisili (WKU-2026-011) selesai dan siap diambil.', waktu: '25 Nov 2026' },
+  { id: 5, ikon: '📅', teks: 'Agenda kerja bakti selokan dijadwalkan Minggu, 6 Desember 2026.', waktu: '24 Nov 2026' },
+]
+
+// Target penggalangan kas lingkungan untuk bilah progres di halaman Kas.
+export const TARGET_KAS = {
+  judul: 'Renovasi Pos Ronda & Lampu Gang',
+  terkumpul: 4850000,
+  target: 7500000,
+}
 
 // Ringkasan kas bersama: saldo dan grafik batang pemasukan vs pengeluaran per bulan.
 export const KAS = {
