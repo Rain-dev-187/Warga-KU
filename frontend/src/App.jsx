@@ -1,9 +1,31 @@
-import { useMemo, useState } from 'react'
-import { AGENDA, AKTIVITAS_TERAKHIR, AKUN_AWAL, IURAN_SAYA, IURAN_WARGA, KAS, METODE_IURAN, PENGUMUMAN, RINGKASAN_RT, STATUS_TIKET, TARGET_KAS, TIKET_AWAL, TRANSAKSI } from './data.js'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { METODE_IURAN, STATUS_TIKET } from './data.js'
+import {
+  ambilToken, arsipPengumuman, buatAkun, buatPengumuman, buatTiket, catatPembayaranIuran,
+  catatTransaksi, daftarAgenda, daftarAkun, daftarIuran, daftarPengumuman, daftarTiket,
+  daftarTransaksi, iuranSaya, keluar, lacakTiket, masuk, profilSaya, ringkasanKas,
+  ubahPeranAkun, ubahStatusTiket, unduhLampiran,
+} from './lib/api.js'
 
 // Memformat angka menjadi format mata uang Rupiah.
 function formatRupiah(angka) {
-  return 'Rp' + angka.toLocaleString('id-ID')
+  return 'Rp' + Number(angka || 0).toLocaleString('id-ID')
+}
+
+// Memformat tanggal ISO dari API menjadi tanggal bahasa Indonesia.
+function formatTanggal(iso) {
+  if (!iso) return '—'
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return iso
+  return d.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })
+}
+
+// Memformat waktu ISO dari API menjadi tanggal dan jam bahasa Indonesia.
+function formatWaktu(iso) {
+  if (!iso) return '—'
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return iso
+  return d.toLocaleString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
 
 // Menentukan kelas warna badge berdasarkan status semantik.
@@ -11,7 +33,7 @@ function kelasBadge(status) {
   if (['Lunas', 'Selesai', 'Pemasukan'].includes(status)) return 'badge hijau'
   if (['Belum Lunas', 'Diproses', 'Perlu Perbaikan/Menunggu Informasi'].includes(status)) return 'badge kuning'
   if (['Ditolak'].includes(status)) return 'badge merah'
-  return 'badge biru' // Diajukan, Diterima, Pengeluaran netral, dan status awal lainnya.
+  return 'badge biru'
 }
 
 // Komponen badge status kecil yang dipakai di seluruh aplikasi.
@@ -19,59 +41,78 @@ function Badge({ status }) {
   return <span className={kelasBadge(status)}>{status}</span>
 }
 
-// Label kode kebutuhan fungsional (FR01–FR13) untuk mode presentasi;
-// hanya tampil bila saklar anotasi FR di bilah atas diaktifkan.
+// Label kode kebutuhan fungsional untuk mode presentasi.
 function TagFR({ kode, aktif }) {
   if (!aktif) return null
   return <span className="tag-fr">{kode}</span>
 }
 
-// Halaman Masuk: formulir email dan kata sandi dengan validasi kolom kosong.
+// Keadaan kosong yang jujur bila API belum mempunyai data untuk bagian ini.
+function KeadaanKosong({ teks }) {
+  return (
+    <article className="kartu pusat">
+      <p className="abu">{teks}</p>
+    </article>
+  )
+}
+
+// Halaman Masuk: formulir email dan kata sandi yang tersambung ke API login.
 function HalamanMasuk({ onMasuk, fr, onUbahFR }) {
   const [email, setEmail] = useState('')
   const [sandi, setSandi] = useState('')
   const [galat, setGalat] = useState({})
+  const [mengirim, setMengirim] = useState(false)
 
-  // Memeriksa formulir masuk dan menampilkan pesan error di bawah kolom yang kosong.
-  function kirim(e) {
+  // Memeriksa formulir lalu meminta backend memverifikasi akun.
+  async function kirim(e) {
     e.preventDefault()
     const g = {}
     if (!email.trim()) g.email = 'Email wajib diisi.'
-    if (!sandi.trim()) g.sandi = 'Kata sandi wajib diisi.'
+    if (!sandi) g.sandi = 'Kata sandi wajib diisi.'
     setGalat(g)
-    if (Object.keys(g).length === 0) onMasuk()
+    if (Object.keys(g).length > 0) return
+    setMengirim(true)
+    try {
+      await onMasuk(email.trim(), sandi)
+    } catch (err) {
+      setGalat({ umum: err.message })
+    } finally {
+      setMengirim(false)
+    }
   }
 
   return (
     <div className="tengah">
       <form className="kartu sempit" onSubmit={kirim}>
-        {/* Logo resmi WargaKu di atas wordmark halaman masuk */}
         <img className="logo-img-besar" src="/logo-wargaku.svg" alt="Logo WargaKu" />
         <div className="logo-besar">WargaKu</div>
         <p className="tagline">Satu Lingkungan, Satu Keterhubungan</p>
         <TagFR kode="FR01" aktif={fr} />
+        {galat.umum && <div className="banner-error">{galat.umum}</div>}
         <label>
           Email
-          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="nama@mail.id" />
+          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="nama@mail.id" autoComplete="email" />
           {galat.email && <span className="error">{galat.email}</span>}
         </label>
         <label>
           Kata Sandi
-          <input type="password" value={sandi} onChange={(e) => setSandi(e.target.value)} placeholder="••••••••" />
+          <input type="password" value={sandi} onChange={(e) => setSandi(e.target.value)} placeholder="••••••••" autoComplete="current-password" />
           {galat.sandi && <span className="error">{galat.sandi}</span>}
         </label>
-        <button className="btn-utama lebar" type="submit">Masuk</button>
+        <button className="btn-utama lebar" type="submit" disabled={mengirim}>
+          {mengirim ? 'Memeriksa…' : 'Masuk'}
+        </button>
         <label className="saklar-fr">
           <input type="checkbox" checked={fr} onChange={(e) => onUbahFR(e.target.checked)} />
           Tampilkan anotasi FR01–FR13 (mode presentasi)
         </label>
-        <p className="kecil abu">Prototipe: isi email dan kata sandi apa saja untuk masuk.</p>
+        <p className="kecil abu">Masuk memakai akun yang dibuatkan Admin RT.</p>
       </form>
     </div>
   )
 }
 
-// Halaman Akses Ditolak: ditampilkan saat peran pengguna tidak berhak membuka menu tertentu.
+// Halaman Akses Ditolak untuk peran yang tidak berhak membuka menu tertentu.
 function HalamanAksesDitolak({ onKembali }) {
   return (
     <div className="tengah">
@@ -85,33 +126,44 @@ function HalamanAksesDitolak({ onKembali }) {
   )
 }
 
-// Kartu Pengumuman Terbaru pada Beranda dan halaman Informasi.
+// Kartu Pengumuman dari data API.
 function KartuPengumuman({ item }) {
   return (
     <article className="kartu">
       <div className="baris">
-        <span className="tag">{item.kategori}</span>
-        <span className="kecil abu">{item.tanggal}</span>
+        <span className="tag">{item.kategori || 'Umum'}</span>
+        <span className="kecil abu">{formatTanggal(item.tanggal)}</span>
       </div>
       <h3>{item.judul}</h3>
       <p>{item.ringkasan}</p>
-      <p className="kecil abu">Diterbitkan oleh {item.penerbit}</p>
+      <p className="kecil abu">Diterbitkan oleh {item.penerbit || 'Pengurus RT'}</p>
+      {!item.terbit && <span className="badge kuning">Draf</span>}
     </article>
   )
 }
 
-// Grafik batang sederhana pemasukan vs pengeluaran kas per bulan (tanpa library).
-function GrafikKas() {
-  const maks = Math.max(...KAS.pemasukan, ...KAS.pengeluaran)
+// Grafik batang pemasukan vs pengeluaran dari transaksi API per bulan.
+function GrafikKas({ transaksi }) {
+  const perBulan = {}
+  transaksi.forEach((t) => {
+    const kunci = String(t.tanggal || '').slice(0, 7)
+    if (!kunci) return
+    if (!perBulan[kunci]) perBulan[kunci] = { masuk: 0, keluar: 0 }
+    if (t.jenis === 'Pemasukan') perBulan[kunci].masuk += t.nominal
+    else perBulan[kunci].keluar += t.nominal
+  })
+  const bulan = Object.entries(perBulan).sort().slice(-3)
+  if (bulan.length === 0) return <p className="kecil abu">Belum ada transaksi kas tercatat.</p>
+  const maks = Math.max(...bulan.flatMap(([, v]) => [v.masuk, v.keluar]), 1)
   return (
-    <div className="grafik" role="img" aria-label="Grafik pemasukan dan pengeluaran kas tiga bulan terakhir">
-      {KAS.labelBulan.map((bulan, i) => (
-        <div className="grafik-kolom" key={bulan}>
+    <div className="grafik" role="img" aria-label="Grafik pemasukan dan pengeluaran kas">
+      {bulan.map(([kunci, v]) => (
+        <div className="grafik-kolom" key={kunci}>
           <div className="grafik-batang">
-            <div className="batang masuk" style={{ height: `${(KAS.pemasukan[i] / maks) * 100}%` }} title={`Pemasukan ${formatRupiah(KAS.pemasukan[i])}`} />
-            <div className="batang keluar" style={{ height: `${(KAS.pengeluaran[i] / maks) * 100}%` }} title={`Pengeluaran ${formatRupiah(KAS.pengeluaran[i])}`} />
+            <div className="batang masuk" style={{ height: `${(v.masuk / maks) * 100}%` }} title={`Pemasukan ${formatRupiah(v.masuk)}`} />
+            <div className="batang keluar" style={{ height: `${(v.keluar / maks) * 100}%` }} title={`Pengeluaran ${formatRupiah(v.keluar)}`} />
           </div>
-          <span className="kecil">{bulan}</span>
+          <span className="kecil">{new Date(`${kunci}-01`).toLocaleDateString('id-ID', { month: 'short' })}</span>
         </div>
       ))}
     </div>
@@ -127,30 +179,28 @@ function sapaanWaktu() {
   return 'Selamat malam'
 }
 
-// Banner sapaan Beranda: logo, sapaan, nama lingkungan, dan ringkasan singkat.
-function BannerSapaan() {
+// Banner sapaan Beranda dengan ringkasan data API saat ini.
+function BannerSapaan({ pengguna, saldo, tiketAktif }) {
   return (
     <section className="banner-sapaan">
       <img className="banner-logo" src="/logo-wargaku.svg" alt="Logo WargaKu" />
       <div>
-        <h2 className="banner-judul">{sapaanWaktu()}, Warga {RINGKASAN_RT.namaLingkungan}!</h2>
+        <h2 className="banner-judul">{sapaanWaktu()}, {pengguna.nama}!</h2>
         <p className="banner-teks">
-          Kas lingkungan sehat, {RINGKASAN_RT.tiketAktif} tiket layanan sedang ditangani, dan iuran Desember
-          sudah lunas dari {RINGKASAN_RT.kkLunasDesember} dari {RINGKASAN_RT.totalKK} KK.
+          Saldo kas lingkungan {formatRupiah(saldo)} dan {tiketAktif} tiket layanan sedang ditangani.
         </p>
       </div>
     </section>
   )
 }
 
-// Baris statistik lingkungan: total KK, saldo kas, tiket aktif, dan iuran lunas.
-function BarisStatistik({ fr }) {
-  const persenLunas = Math.round((RINGKASAN_RT.kkLunasDesember / RINGKASAN_RT.totalKK) * 100)
+// Baris statistik dari data API: pengumuman, saldo, tiket aktif, dan iuran lunas.
+function BarisStatistik({ pengumuman, saldo, tiketAktif, persenLunas, fr }) {
   const statistik = [
-    { ikon: '🏘️', nilai: `${RINGKASAN_RT.totalKK} KK`, label: 'Total Kepala Keluarga' },
-    { ikon: '💰', nilai: formatRupiah(KAS.saldo), label: 'Saldo Kas Bersama' },
-    { ikon: '🎫', nilai: `${RINGKASAN_RT.tiketAktif} tiket`, label: 'Layanan Sedang Diproses' },
-    { ikon: '✅', nilai: `${persenLunas}%`, label: 'Iuran Desember Lunas' },
+    { ikon: '📢', nilai: `${pengumuman} info`, label: 'Pengumuman Terbit' },
+    { ikon: '💰', nilai: formatRupiah(saldo), label: 'Saldo Kas Bersama' },
+    { ikon: '🎫', nilai: `${tiketAktif} tiket`, label: 'Layanan Sedang Diproses' },
+    { ikon: '✅', nilai: `${persenLunas}%`, label: 'Iuran Tercatat Lunas' },
   ]
   return (
     <section className="baris-statistik" aria-label="Statistik lingkungan">
@@ -187,7 +237,7 @@ function AksiCepat({ setLayar, fr }) {
   )
 }
 
-// Bilah progres sederhana (tanpa library) untuk iuran dan target kas.
+// Bilah progres sederhana untuk capaian iuran.
 function BilahProgres({ persen, label }) {
   const aman = Math.min(100, Math.max(0, persen))
   return (
@@ -197,18 +247,36 @@ function BilahProgres({ persen, label }) {
   )
 }
 
-// Umpan aktivitas terakhir lingkungan di Beranda.
-function UmpanAktivitas({ fr }) {
+// Umpan aktivitas yang disusun dari riwayat tiket dan pengumuman API.
+function UmpanAktivitas({ tiket, pengumuman, fr }) {
+  const dariTiket = tiket.flatMap((t) =>
+    (t.riwayat || []).map((r) => ({
+      kunci: `${t.nomor}-${r.waktu}-${r.status}`,
+      ikon: '🎫',
+      teks: `Tiket ${t.nomor} (${t.judul}) berstatus ${r.status}.`,
+      waktu: r.waktu,
+    })),
+  )
+  const dariInfo = pengumuman.map((p) => ({
+    kunci: `info-${p.id}`,
+    ikon: '📢',
+    teks: `Pengumuman diterbitkan: ${p.judul}.`,
+    waktu: p.tanggal_publikasi || p.tanggal,
+  }))
+  const aktivitas = [...dariTiket, ...dariInfo]
+    .sort((a, b) => String(b.waktu).localeCompare(String(a.waktu)))
+    .slice(0, 5)
   return (
     <article className="kartu">
       <h3>🕘 Aktivitas Terakhir <TagFR kode="FR13" aktif={fr} /></h3>
+      {aktivitas.length === 0 && <p className="abu">Belum ada aktivitas tercatat.</p>}
       <ul className="umpan-aktivitas">
-        {AKTIVITAS_TERAKHIR.map((a) => (
-          <li key={a.id}>
+        {aktivitas.map((a) => (
+          <li key={a.kunci}>
             <span className="aktivitas-ikon" aria-hidden="true">{a.ikon}</span>
             <div>
               <p>{a.teks}</p>
-              <p className="kecil abu">{a.waktu}</p>
+              <p className="kecil abu">{formatWaktu(a.waktu)}</p>
             </div>
           </li>
         ))}
@@ -217,223 +285,233 @@ function UmpanAktivitas({ fr }) {
   )
 }
 
-// Kartu agenda dengan lencana tanggal (angka hari dan bulan singkat).
+// Kartu agenda dari data API dengan lencana tanggal.
 function KartuAgenda({ item }) {
+  const rincian = [item.waktu, item.tempat].filter(Boolean).join(' • ')
   return (
     <article className="kartu kartu-agenda">
       <div className="lencana-tanggal" aria-hidden="true">
-        <strong>{item.hari}</strong>
-        <span>{item.bulanSingkat}</span>
+        <strong>{item.hari || '—'}</strong>
+        <span>{item.bulanSingkat || ''}</span>
       </div>
       <div>
         <strong>{item.kegiatan}</strong>
-        <p className="kecil abu">{item.waktu} • {item.tempat}</p>
+        <p className="kecil abu">{formatTanggal(item.tanggal)}{rincian ? ` • ${rincian}` : ''}</p>
       </div>
     </article>
   )
 }
 
-// Halaman Beranda warga: grid 2 kolom di desktop, bertumpuk di mobile.
-function HalamanBeranda({ setLayar, fr }) {
-  // Menghitung capaian iuran pribadi untuk bilah progres di kartu Status Iuran Saya.
-  const iuranLunas = IURAN_SAYA.filter((i) => i.status === 'Lunas').length
-  const persenIuranSaya = Math.round((iuranLunas / IURAN_SAYA.length) * 100)
-
+// Kartu status iuran milik pengguna yang sedang masuk.
+function KartuIuranSaya({ iuran, fr }) {
+  const lunas = iuran.filter((i) => i.status === 'Lunas').length
+  const persen = iuran.length ? Math.round((lunas / iuran.length) * 100) : 0
   return (
-    <>
-      <BannerSapaan />
-      <BarisStatistik fr={fr} />
-      <AksiCepat setLayar={setLayar} fr={fr} />
-      <div className="grid-beranda">
-      <div className="kolom">
-        <div className="baris judul-seksi">
-          <h2>📢 Pengumuman Terbaru <TagFR kode="FR04" aktif={fr} /></h2>
-          <button className="btn-teks" onClick={() => setLayar('info')}>Lihat semua</button>
-        </div>
-        {PENGUMUMAN.slice(0, 2).map((item) => (
-          <KartuPengumuman key={item.id} item={item} />
-        ))}
-        <h2 className="judul-seksi">📅 Agenda Mendatang</h2>
-        {AGENDA.map((a) => (
-          <KartuAgenda key={a.id} item={a} />
-        ))}
-        <UmpanAktivitas fr={fr} />
-      </div>
-      <div className="kolom">
-        <article className="kartu">
-          <h3>💰 Ringkasan Kas Bersama <TagFR kode="FR06" aktif={fr} /></h3>
-          <p className="saldo">{formatRupiah(KAS.saldo)}</p>
-          <p className="kecil abu">Saldo kas RT 05 saat ini</p>
-          <GrafikKas />
+    <article className="kartu">
+      <h3>🧾 Status Iuran Saya <TagFR kode="FR08" aktif={fr} /></h3>
+      {iuran.length === 0 && <p className="abu">Belum ada tagihan iuran untuk akun Anda.</p>}
+      {iuran.length > 0 && (
+        <>
           <div className="baris kecil">
-            <span><span className="titik masuk" /> Pemasukan</span>
-            <span><span className="titik keluar" /> Pengeluaran</span>
+            <span>{lunas} dari {iuran.length} tagihan lunas</span>
+            <strong>{persen}%</strong>
           </div>
-          <button className="btn-teks" onClick={() => setLayar('kas')}>Lihat detail kas</button>
-        </article>
-        <article className="kartu">
-          <h3>🧾 Status Iuran Saya <TagFR kode="FR08" aktif={fr} /></h3>
-          <div className="baris kecil">
-            <span>{iuranLunas} dari {IURAN_SAYA.length} bulan lunas</span>
-            <strong>{persenIuranSaya}%</strong>
-          </div>
-          <BilahProgres persen={persenIuranSaya} label={`Iuran saya lunas ${persenIuranSaya} persen`} />
-          {IURAN_SAYA.map((i) => (
-            <div className="baris" key={i.bulan}>
-              <span>{i.bulan}</span>
+          <BilahProgres persen={persen} label={`Iuran saya lunas ${persen} persen`} />
+          {iuran.map((i) => (
+            <div className="baris" key={i.id}>
+              <span>{i.bulan} • {formatRupiah(i.nominal)}</span>
               <Badge status={i.status} />
             </div>
           ))}
-          <p className="kecil abu">Data ini hanya dapat dilihat oleh Anda.</p>
-        </article>
-        <button className="btn-utama lebar besar" onClick={() => setLayar('layanan')}>+ Ajukan Layanan <TagFR kode="FR09" aktif={fr} /></button>
-      </div>
+        </>
+      )}
+      <p className="kecil abu">Data ini hanya dapat dilihat oleh Anda.</p>
+    </article>
+  )
+}
+
+// Halaman Beranda dengan pengumuman, agenda, kas, dan iuran dari API.
+function HalamanBeranda({ pengguna, data, setLayar, fr }) {
+  const tiketAktif = data.tiket.filter((t) => !['Selesai', 'Ditolak'].includes(t.status)).length
+  const acuanIuran = pengguna.peran === 'Warga' ? data.iuranSaya : data.iuranSemua
+  const persenLunas = acuanIuran.length
+    ? Math.round((acuanIuran.filter((i) => i.status === 'Lunas').length / acuanIuran.length) * 100)
+    : 0
+  return (
+    <>
+      <BannerSapaan pengguna={pengguna} saldo={data.ringkasan?.saldo || 0} tiketAktif={tiketAktif} />
+      <BarisStatistik pengumuman={data.pengumuman.length} saldo={data.ringkasan?.saldo || 0} tiketAktif={tiketAktif} persenLunas={persenLunas} fr={fr} />
+      <AksiCepat setLayar={setLayar} fr={fr} />
+      <div className="grid-beranda">
+        <div className="kolom">
+          <div className="baris judul-seksi">
+            <h2>📢 Pengumuman Terbaru <TagFR kode="FR04" aktif={fr} /></h2>
+            <button className="btn-teks" onClick={() => setLayar('info')}>Lihat semua</button>
+          </div>
+          {data.pengumuman.length === 0 && <KeadaanKosong teks="Belum ada pengumuman terbit." />}
+          {data.pengumuman.slice(0, 2).map((item) => <KartuPengumuman key={item.id} item={item} />)}
+          <h2 className="judul-seksi">📅 Agenda Mendatang</h2>
+          {data.agenda.length === 0 && <KeadaanKosong teks="Belum ada agenda terjadwal." />}
+          {data.agenda.map((a) => <KartuAgenda key={a.id} item={a} />)}
+          <UmpanAktivitas tiket={data.tiket} pengumuman={data.pengumuman} fr={fr} />
+        </div>
+        <div className="kolom">
+          <article className="kartu">
+            <h3>💰 Ringkasan Kas Bersama <TagFR kode="FR06" aktif={fr} /></h3>
+            <p className="saldo">{formatRupiah(data.ringkasan?.saldo || 0)}</p>
+            <p className="kecil abu">Saldo kas lingkungan saat ini</p>
+            <GrafikKas transaksi={data.transaksi} />
+            <div className="baris kecil">
+              <span><span className="titik masuk" /> Pemasukan</span>
+              <span><span className="titik keluar" /> Pengeluaran</span>
+            </div>
+            <button className="btn-teks" onClick={() => setLayar('kas')}>Lihat detail kas</button>
+          </article>
+          <KartuIuranSaya iuran={data.iuranSaya} fr={fr} />
+          <button className="btn-utama lebar besar" onClick={() => setLayar('layanan')}>+ Ajukan Layanan <TagFR kode="FR09" aktif={fr} /></button>
+        </div>
       </div>
     </>
   )
 }
 
-// Halaman Informasi & Agenda: daftar pengumuman dan agenda; pengurus dapat membuat dan mengarsipkan pengumuman.
-function HalamanInfo({ peran, fr }) {
-  const [daftar, setDaftar] = useState(PENGUMUMAN)
+// Halaman Informasi dan Agenda dari API; pengurus dapat membuat dan mengarsipkan.
+function HalamanInfo({ peran, data, muatUlang, fr }) {
   const [judulBaru, setJudulBaru] = useState('')
   const [isiBaru, setIsiBaru] = useState('')
   const [pesan, setPesan] = useState('')
+  const [galat, setGalat] = useState('')
   const [filterKategori, setFilterKategori] = useState('Semua')
+  const kategoriTersedia = ['Semua', ...new Set(data.pengumuman.map((d) => d.kategori || 'Umum'))]
+  const daftarTampil = filterKategori === 'Semua'
+    ? data.pengumuman
+    : data.pengumuman.filter((d) => (d.kategori || 'Umum') === filterKategori)
 
-  // Daftar kategori unik dari pengumuman yang ada, untuk chip penyaring.
-  const kategoriTersedia = ['Semua', ...new Set(daftar.map((d) => d.kategori))]
-
-  // Pengumuman yang tampil setelah disaring menurut kategori terpilih.
-  const daftarTampil = filterKategori === 'Semua' ? daftar : daftar.filter((d) => d.kategori === filterKategori)
-
-  // Menambahkan pengumuman baru ke daftar (khusus Pengurus RT dan Admin RT).
-  function buatPengumuman(e) {
+  // Membuat pengumuman baru lewat API sebagai pengurus atau admin.
+  async function kirimPengumuman(e) {
     e.preventDefault()
-    if (!judulBaru.trim()) return
-    setDaftar([{ id: Date.now(), kategori: 'Umum', judul: judulBaru, ringkasan: isiBaru.trim() || 'Pengumuman baru dari pengurus RT.', tanggal: '2 Desember 2026', penerbit: peran }, ...daftar])
-    setJudulBaru('')
-    setIsiBaru('')
-    setPesan('Pengumuman berhasil disimpan.')
+    setGalat('')
+    try {
+      await buatPengumuman({ judul: judulBaru, isi: isiBaru })
+      setJudulBaru('')
+      setIsiBaru('')
+      setPesan('Pengumuman berhasil diterbitkan.')
+      await muatUlang()
+    } catch (err) {
+      setGalat(err.message)
+    }
   }
 
-  // Mengarsipkan pengumuman: mengeluarkannya dari daftar yang tampil.
-  function arsipkan(id) {
-    setDaftar(daftar.filter((d) => d.id !== id))
+  // Mengarsipkan pengumuman lewat API sebagai pengurus atau admin.
+  async function arsipkan(id) {
+    setGalat('')
+    try {
+      await arsipPengumuman(id)
+      setPesan('Pengumuman berhasil diarsipkan.')
+      await muatUlang()
+    } catch (err) {
+      setGalat(err.message)
+    }
   }
 
   return (
     <div className="kolom lebar-konten">
       <h2>📢 Informasi & Agenda RT <TagFR kode="FR04" aktif={fr} /></h2>
       {pesan && <div className="banner-sukses">{pesan}</div>}
+      {galat && <div className="banner-error">{galat}</div>}
       {peran !== 'Warga' && (
-        <form className="kartu" onSubmit={buatPengumuman}>
-          <h3>Buat Pengumuman / Agenda <TagFR kode="FR03" aktif={fr} /></h3>
+        <form className="kartu" onSubmit={kirimPengumuman}>
+          <h3>Buat Pengumuman <TagFR kode="FR03" aktif={fr} /></h3>
           <label>
             Judul pengumuman
-            <input value={judulBaru} onChange={(e) => setJudulBaru(e.target.value)} placeholder="Tulis judul pengumuman" />
+            <input value={judulBaru} onChange={(e) => setJudulBaru(e.target.value)} placeholder="Tulis judul pengumuman" required />
           </label>
           <label>
             Isi pengumuman
-            <textarea value={isiBaru} onChange={(e) => setIsiBaru(e.target.value)} rows={3} placeholder="Tulis isi pengumuman" />
+            <textarea value={isiBaru} onChange={(e) => setIsiBaru(e.target.value)} rows={3} placeholder="Tulis isi pengumuman" required />
           </label>
-          <button className="btn-utama" type="submit">Simpan Pengumuman</button>
+          <button className="btn-utama" type="submit">Terbitkan Pengumuman</button>
         </form>
       )}
-      {/* Chip penyaring kategori pengumuman */}
       <div className="chip-saring" role="group" aria-label="Saring pengumuman menurut kategori">
         {kategoriTersedia.map((k) => (
-          <button
-            key={k}
-            className={filterKategori === k ? 'chip aktif' : 'chip'}
-            aria-pressed={filterKategori === k}
-            onClick={() => setFilterKategori(k)}
-          >
+          <button key={k} className={filterKategori === k ? 'chip aktif' : 'chip'} aria-pressed={filterKategori === k} onClick={() => setFilterKategori(k)}>
             {k}
           </button>
         ))}
       </div>
-      {daftarTampil.length === 0 && (
-        <article className="kartu pusat">
-          <p className="abu">Belum ada pengumuman pada kategori ini.</p>
-        </article>
-      )}
+      {daftarTampil.length === 0 && <KeadaanKosong teks="Belum ada pengumuman pada kategori ini." />}
       {daftarTampil.map((item) => (
         <div key={item.id}>
           <KartuPengumuman item={item} />
-          {peran !== 'Warga' && (
-            <button className="btn-teks bahaya" onClick={() => arsipkan(item.id)}>Arsipkan</button>
-          )}
+          {peran !== 'Warga' && <button className="btn-teks bahaya" onClick={() => arsipkan(item.id)}>Arsipkan</button>}
         </div>
       ))}
       <h3>📅 Agenda Kegiatan</h3>
-      {AGENDA.map((a) => (
-        <KartuAgenda key={a.id} item={a} />
-      ))}
+      {data.agenda.length === 0 && <KeadaanKosong teks="Belum ada agenda terjadwal." />}
+      {data.agenda.map((a) => <KartuAgenda key={a.id} item={a} />)}
     </div>
   )
 }
 
-// Panel Kelola Iuran Warga (khusus pengurus): memperbarui status pembayaran iuran
-// dan mencatat cara bayar warga (tunai atau transfer yang sudah diverifikasi).
-function PanelIuranWarga({ fr }) {
-  const [iuran, setIuran] = useState(IURAN_WARGA)
+// Panel Kelola Iuran Warga untuk pengurus: mencatat pembayaran tunai atau transfer.
+function PanelIuranWarga({ iuran, muatUlang, fr }) {
+  const [metode, setMetode] = useState({})
   const [pesan, setPesan] = useState('')
+  const [galat, setGalat] = useState('')
 
-  // Mengubah status pembayaran iuran seorang warga pada daftar kelola pengurus.
-  function ubahStatusIuran(id, statusBaru) {
-    setIuran(iuran.map((i) => (i.id === id ? { ...i, status: statusBaru, metode: statusBaru === 'Lunas' ? i.metode : '—' } : i)))
-    setPesan('Status iuran berhasil diperbarui.')
-  }
-
-  // Mencatat cara pembayaran (tunai/transfer terverifikasi) untuk iuran yang lunas.
-  function ubahMetodeIuran(id, metodeBaru) {
-    setIuran(iuran.map((i) => (i.id === id ? { ...i, metode: metodeBaru } : i)))
+  // Mencatat pembayaran sebuah tagihan lewat API.
+  async function catatLunas(item) {
+    setGalat('')
+    try {
+      await catatPembayaranIuran(item.id, metode[item.id] || METODE_IURAN[0])
+      setPesan(`Pembayaran iuran ${item.nama || 'warga'} berhasil dicatat.`)
+      await muatUlang()
+    } catch (err) {
+      setGalat(err.message)
+    }
   }
 
   return (
     <div className="kartu tabel-bungkus">
       <h3>Kelola Iuran Warga <TagFR kode="FR07" aktif={fr} /></h3>
       {pesan && <div className="banner-sukses">{pesan}</div>}
-      <table>
-        <thead>
-          <tr><th>Nama Warga</th><th>Periode</th><th>Status</th><th>Cara Bayar</th></tr>
-        </thead>
-        <tbody>
-          {iuran.map((i) => (
-            <tr key={i.id}>
-              <td>{i.nama}</td>
-              <td>{i.bulan}</td>
-              <td>
-                <select value={i.status} onChange={(e) => ubahStatusIuran(i.id, e.target.value)}>
-                  <option>Belum Lunas</option>
-                  <option>Lunas</option>
-                </select>
-              </td>
-              <td>
-                {i.status === 'Lunas' ? (
-                  <select value={i.metode === '—' ? METODE_IURAN[0] : i.metode} onChange={(e) => ubahMetodeIuran(i.id, e.target.value)}>
-                    {METODE_IURAN.map((m) => (
-                      <option key={m}>{m}</option>
-                    ))}
-                  </select>
-                ) : (
-                  '—'
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      {galat && <div className="banner-error">{galat}</div>}
+      {iuran.length === 0 && <p className="abu">Belum ada tagihan iuran tercatat.</p>}
+      {iuran.length > 0 && (
+        <table>
+          <thead>
+            <tr><th>Nama Warga</th><th>Periode</th><th>Nominal</th><th>Status</th><th>Cara Bayar</th></tr>
+          </thead>
+          <tbody>
+            {iuran.map((i) => (
+              <tr key={i.id}>
+                <td>{i.nama || '—'}</td>
+                <td>{i.bulan}</td>
+                <td>{formatRupiah(i.nominal)}</td>
+                <td><Badge status={i.status} /></td>
+                <td>
+                  {i.status === 'Lunas' ? (i.metode || '—') : (
+                    <span className="baris-input">
+                      <select value={metode[i.id] || METODE_IURAN[0]} onChange={(e) => setMetode({ ...metode, [i.id]: e.target.value })}>
+                        {METODE_IURAN.map((m) => <option key={m}>{m}</option>)}
+                      </select>
+                      <button className="btn-utama" onClick={() => catatLunas(i)}>Catat Lunas</button>
+                    </span>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
       <p className="kecil abu">Daftar ini hanya tampil untuk pengurus. Warga hanya melihat status iurannya sendiri.</p>
     </div>
   )
 }
 
-// Rincian kas per kategori: bilah mini pemasukan dan pengeluaran dari daftar transaksi,
-// ditambah bilah progres target penggalangan kas lingkungan.
+// Rincian kas per kategori dari transaksi API.
 function RincianKategori({ transaksi, fr }) {
-  // Mengelompokkan total nominal transaksi menurut kategori dan jenisnya.
   const perKategori = {}
   transaksi.forEach((t) => {
     if (!perKategori[t.kategori]) perKategori[t.kategori] = { masuk: 0, keluar: 0 }
@@ -442,11 +520,10 @@ function RincianKategori({ transaksi, fr }) {
   })
   const barisKategori = Object.entries(perKategori)
   const maks = Math.max(...barisKategori.flatMap(([, v]) => [v.masuk, v.keluar]), 1)
-  const persenTarget = Math.round((TARGET_KAS.terkumpul / TARGET_KAS.target) * 100)
-
   return (
     <article className="kartu">
       <h3>📊 Rincian per Kategori <TagFR kode="FR06" aktif={fr} /></h3>
+      {barisKategori.length === 0 && <p className="abu">Belum ada transaksi untuk dirinci.</p>}
       {barisKategori.map(([kategori, v]) => (
         <div className="rincian-kategori" key={kategori}>
           <div className="baris kecil">
@@ -461,70 +538,74 @@ function RincianKategori({ transaksi, fr }) {
           {v.keluar > 0 && <div className="bilah-kategori keluar" style={{ width: `${(v.keluar / maks) * 100}%` }} />}
         </div>
       ))}
-      <div className="target-kas">
-        <div className="baris kecil">
-          <strong>🎯 Target Kas: {TARGET_KAS.judul}</strong>
-          <strong>{persenTarget}%</strong>
-        </div>
-        <BilahProgres persen={persenTarget} label={`Target kas tercapai ${persenTarget} persen`} />
-        <p className="kecil abu">Terkumpul {formatRupiah(TARGET_KAS.terkumpul)} dari target {formatRupiah(TARGET_KAS.target)}.</p>
-      </div>
     </article>
   )
 }
 
-// Halaman Kas & Iuran: rekap per periode, daftar transaksi dengan bukti dan audit log,
-// serta formulir catat transaksi untuk pengurus.
-function HalamanKas({ peran, fr }) {
-  const [transaksi, setTransaksi] = useState(TRANSAKSI)
-  const [periode, setPeriode] = useState('November 2026')
+// Halaman Kas dan Iuran dari API, termasuk pencatatan transaksi oleh pengurus.
+function HalamanKas({ peran, data, muatUlang, fr }) {
+  const [periode, setPeriode] = useState('semua')
   const [ketBaru, setKetBaru] = useState('')
   const [jenisBaru, setJenisBaru] = useState('Pemasukan')
   const [kategoriBaru, setKategoriBaru] = useState('')
   const [nominalBaru, setNominalBaru] = useState('')
+  const [buktiBaru, setBuktiBaru] = useState(null)
   const [pesan, setPesan] = useState('')
+  const [galat, setGalat] = useState('')
+  const pilihanPeriode = [...new Set(data.transaksi.map((t) => String(t.tanggal).slice(0, 7)))].sort().reverse()
+  const transaksiTampil = periode === 'semua'
+    ? data.transaksi
+    : data.transaksi.filter((t) => String(t.tanggal).startsWith(periode))
+  const totalMasuk = transaksiTampil.filter((t) => t.jenis === 'Pemasukan').reduce((s, t) => s + t.nominal, 0)
+  const totalKeluar = transaksiTampil.filter((t) => t.jenis === 'Pengeluaran').reduce((s, t) => s + t.nominal, 0)
 
-  const totalMasuk = transaksi.filter((t) => t.jenis === 'Pemasukan').reduce((s, t) => s + t.nominal, 0)
-  const totalKeluar = transaksi.filter((t) => t.jenis === 'Pengeluaran').reduce((s, t) => s + t.nominal, 0)
-
-  // Mencatat transaksi baru (pemasukan atau pengeluaran) beserta catatan audit log-nya.
-  function catatTransaksi(e) {
+  // Mencatat transaksi baru lewat API beserta bukti opsional.
+  async function kirimTransaksi(e) {
     e.preventDefault()
-    const nominal = parseInt(nominalBaru, 10)
-    if (!ketBaru.trim() || !nominal) return
-    setTransaksi([
-      { id: Date.now(), tanggal: '2 Des 2026', keterangan: ketBaru, kategori: kategoriBaru.trim() || 'Lainnya', jenis: jenisBaru, nominal, bukti: 'bukti-baru.jpg', diubahOleh: peran, diubahPada: '2 Des 2026' },
-      ...transaksi,
-    ])
-    setKetBaru('')
-    setKategoriBaru('')
-    setNominalBaru('')
-    setPesan('Transaksi berhasil disimpan.')
+    setGalat('')
+    try {
+      await catatTransaksi({
+        keterangan: ketBaru, jenis: jenisBaru, kategori: kategoriBaru,
+        nominal: parseInt(nominalBaru, 10), bukti: buktiBaru,
+      })
+      setKetBaru('')
+      setKategoriBaru('')
+      setNominalBaru('')
+      setBuktiBaru(null)
+      setPesan('Transaksi berhasil disimpan.')
+      await muatUlang()
+    } catch (err) {
+      setGalat(err.message)
+    }
   }
 
   return (
     <div className="kolom lebar-konten">
       <h2>💰 Kas & Iuran Transparan</h2>
       {pesan && <div className="banner-sukses">{pesan}</div>}
+      {galat && <div className="banner-error">{galat}</div>}
       <div className="kartu">
         <TagFR kode="FR06" aktif={fr} />
         <label>
           Periode laporan
           <select value={periode} onChange={(e) => setPeriode(e.target.value)}>
-            <option>Oktober 2026</option>
-            <option>November 2026</option>
-            <option>Desember 2026</option>
+            <option value="semua">Semua periode</option>
+            {pilihanPeriode.map((p) => (
+              <option key={p} value={p}>
+                {new Date(`${p}-01`).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })}
+              </option>
+            ))}
           </select>
         </label>
         <div className="baris ringkas-kas">
           <span>Pemasukan: <strong className="hijau-teks">{formatRupiah(totalMasuk)}</strong></span>
           <span>Pengeluaran: <strong className="merah-teks">{formatRupiah(totalKeluar)}</strong></span>
-          <span>Saldo: <strong>{formatRupiah(KAS.saldo)}</strong></span>
+          <span>Saldo: <strong>{formatRupiah(data.ringkasan?.saldo || 0)}</strong></span>
         </div>
-        <p className="kecil abu">Periode terpilih: {periode}</p>
       </div>
-      <RincianKategori transaksi={transaksi} fr={fr} />
-      {transaksi.map((t) => (
+      <RincianKategori transaksi={transaksiTampil} fr={fr} />
+      {transaksiTampil.length === 0 && <KeadaanKosong teks="Belum ada transaksi kas pada periode ini." />}
+      {transaksiTampil.map((t) => (
         <article className="kartu" key={t.id}>
           <div className="baris">
             <strong>{t.keterangan}</strong>
@@ -533,16 +614,20 @@ function HalamanKas({ peran, fr }) {
           <p className={t.jenis === 'Pemasukan' ? 'hijau-teks' : 'merah-teks'}>
             {t.jenis === 'Pemasukan' ? '+' : '−'}{formatRupiah(t.nominal)}
           </p>
-          <p className="kecil abu">{t.tanggal} • Kategori: {t.kategori} • Bukti: {t.bukti} <TagFR kode="FR05" aktif={fr} /></p>
-          <p className="kecil abu">Diubah oleh {t.diubahOleh} pada {t.diubahPada}</p>
+          <p className="kecil abu">
+            {formatTanggal(t.tanggal)} • Kategori: {t.kategori} •{' '}
+            {t.bukti ? <a href={t.bukti} target="_blank" rel="noreferrer">Lihat bukti</a> : 'Tanpa bukti'}{' '}
+            <TagFR kode="FR05" aktif={fr} />
+          </p>
+          <p className="kecil abu">Diubah oleh {t.diubahOleh || '—'} pada {formatWaktu(t.diubahPada)}</p>
         </article>
       ))}
       {peran !== 'Warga' && (
-        <form className="kartu" onSubmit={catatTransaksi}>
+        <form className="kartu" onSubmit={kirimTransaksi}>
           <h3>Catat Transaksi (Pengurus) <TagFR kode="FR05" aktif={fr} /></h3>
           <label>
             Keterangan transaksi
-            <input value={ketBaru} onChange={(e) => setKetBaru(e.target.value)} placeholder="Contoh: Iuran warga" />
+            <input value={ketBaru} onChange={(e) => setKetBaru(e.target.value)} placeholder="Contoh: Iuran warga" required />
           </label>
           <label>
             Jenis transaksi
@@ -553,78 +638,74 @@ function HalamanKas({ peran, fr }) {
           </label>
           <label>
             Kategori transaksi
-            <input value={kategoriBaru} onChange={(e) => setKategoriBaru(e.target.value)} placeholder="Contoh: Iuran Warga / Operasional" />
+            <input value={kategoriBaru} onChange={(e) => setKategoriBaru(e.target.value)} placeholder="Contoh: Iuran Warga / Operasional" required />
           </label>
           <label>
             Nominal (Rp)
-            <input type="number" value={nominalBaru} onChange={(e) => setNominalBaru(e.target.value)} placeholder="50000" />
+            <input type="number" min="1" value={nominalBaru} onChange={(e) => setNominalBaru(e.target.value)} placeholder="50000" required />
           </label>
           <label>
-            Unggah bukti transaksi (JPG/PNG)
-            <input type="file" accept=".jpg,.jpeg,.png" />
+            Unggah bukti transaksi (JPG/PNG/PDF, maks. 5 MB)
+            <input type="file" accept=".jpg,.jpeg,.png,.pdf" onChange={(e) => setBuktiBaru(e.target.files[0] || null)} />
           </label>
           <button className="btn-utama" type="submit">Simpan Transaksi</button>
         </form>
       )}
-      {peran !== 'Warga' && <PanelIuranWarga fr={fr} />}
-      <article className="kartu">
-        <h3>🧾 Status Iuran Saya <TagFR kode="FR08" aktif={fr} /></h3>
-        {IURAN_SAYA.map((i) => (
-          <div className="baris" key={i.bulan}>
-            <span>{i.bulan}</span>
-            <Badge status={i.status} />
-          </div>
-        ))}
-      </article>
+      {peran !== 'Warga' && <PanelIuranWarga iuran={data.iuranSemua} muatUlang={muatUlang} fr={fr} />}
+      <KartuIuranSaya iuran={data.iuranSaya} fr={fr} />
     </div>
   )
 }
 
-// Langkah 2 Layanan: formulir ajukan layanan dengan validasi kolom wajib dan berkas.
+// Formulir ajukan layanan yang mengirim tiket dan lampiran ke API.
 function FormulirLayanan({ onTerkirim, fr }) {
   const [jenis, setJenis] = useState('Pengaduan')
   const [judul, setJudul] = useState('')
   const [keterangan, setKeterangan] = useState('')
-  const [namaBerkas, setNamaBerkas] = useState('')
+  const [berkas, setBerkas] = useState(null)
   const [galat, setGalat] = useState({})
+  const [mengirim, setMengirim] = useState(false)
 
   // Memeriksa berkas lampiran: hanya JPG, PNG, PDF dan maksimal 2 MB.
   function periksaBerkas(e) {
-    const berkas = e.target.files[0]
-    if (!berkas) return
-    const formatValid = /\.(jpg|jpeg|png|pdf)$/i.test(berkas.name)
-    if (!formatValid) {
+    const dipilih = e.target.files[0]
+    if (!dipilih) return
+    if (!/\.(jpg|jpeg|png|pdf)$/i.test(dipilih.name)) {
       setGalat((g) => ({ ...g, berkas: 'Format berkas tidak valid. Gunakan JPG, PNG, atau PDF.' }))
-      setNamaBerkas('')
+      setBerkas(null)
       return
     }
-    if (berkas.size > 2 * 1024 * 1024) {
+    if (dipilih.size > 2 * 1024 * 1024) {
       setGalat((g) => ({ ...g, berkas: 'Ukuran berkas melebihi 2 MB.' }))
-      setNamaBerkas('')
+      setBerkas(null)
       return
     }
     setGalat((g) => ({ ...g, berkas: undefined }))
-    setNamaBerkas(berkas.name)
+    setBerkas(dipilih)
   }
 
-  // Mengirim pengajuan setelah validasi lolos; judul kosong memunculkan banner merah.
-  function kirim(e) {
+  // Mengirim pengajuan ke API setelah validasi setempat lolos.
+  async function kirim(e) {
     e.preventDefault()
     const g = {}
     if (!judul.trim()) g.judul = 'Judul pengajuan wajib diisi.'
     if (galat.berkas) g.berkas = galat.berkas
     setGalat(g)
-    if (Object.keys(g).filter((k) => g[k]).length === 0) {
-      onTerkirim({ jenis, judul, keterangan })
+    if (Object.values(g).some(Boolean)) return
+    setMengirim(true)
+    try {
+      await onTerkirim({ jenis, judul, keterangan, lampiran: berkas })
+    } catch (err) {
+      setGalat({ umum: err.message })
+    } finally {
+      setMengirim(false)
     }
   }
-
-  const adaGalat = Object.values(galat).some(Boolean)
 
   return (
     <form className="kartu" onSubmit={kirim}>
       <h3>Langkah 2 — Formulir Ajukan Layanan <TagFR kode="FR09" aktif={fr} /> <TagFR kode="FR10" aktif={fr} /></h3>
-      {adaGalat && <div className="banner-error">Ada kolom yang belum benar. Mohon periksa kembali isian berwarna merah.</div>}
+      {galat.umum && <div className="banner-error">{galat.umum}</div>}
       <label>
         Jenis Pengajuan
         <select value={jenis} onChange={(e) => setJenis(e.target.value)}>
@@ -645,23 +726,41 @@ function FormulirLayanan({ onTerkirim, fr }) {
       <label>
         Unggah Lampiran (JPG, PNG, PDF — maks. 2 MB)
         <input type="file" accept=".jpg,.jpeg,.png,.pdf" onChange={periksaBerkas} />
-        {namaBerkas && <span className="kecil hijau-teks">Berkas terpilih: {namaBerkas}</span>}
+        {berkas && <span className="kecil hijau-teks">Berkas terpilih: {berkas.name}</span>}
         {galat.berkas && <span className="error">{galat.berkas}</span>}
       </label>
-      <button className="btn-utama lebar" type="submit">Kirim Pengajuan</button>
+      <button className="btn-utama lebar" type="submit" disabled={mengirim}>
+        {mengirim ? 'Mengirim…' : 'Kirim Pengajuan'}
+      </button>
     </form>
   )
 }
 
-// Detail tiket: nomor tiket, badge status, linimasa riwayat, dan panel pengurus.
+// Detail tiket dari API: nomor, status, linimasa, lampiran, dan panel pengurus.
 function DetailTiket({ tiket, peran, onUbahStatus, fr }) {
   const [statusBaru, setStatusBaru] = useState(tiket.status)
   const [catatan, setCatatan] = useState('')
+  const [galat, setGalat] = useState('')
 
-  // Menyimpan pembaruan status dari panel pengurus ke linimasa tiket.
-  function simpanStatus() {
-    onUbahStatus(tiket.nomor, statusBaru, catatan || 'Status diperbarui pengurus.')
-    setCatatan('')
+  // Menyimpan pembaruan status tiket lewat API.
+  async function simpanStatus() {
+    setGalat('')
+    try {
+      await onUbahStatus(tiket.id, statusBaru, catatan || 'Status diperbarui pengurus.')
+      setCatatan('')
+    } catch (err) {
+      setGalat(err.message)
+    }
+  }
+
+  // Mengunduh lampiran tiket privat lewat API.
+  async function unduh(lampiran) {
+    setGalat('')
+    try {
+      await unduhLampiran(lampiran)
+    } catch (err) {
+      setGalat(err.message)
+    }
   }
 
   return (
@@ -671,27 +770,34 @@ function DetailTiket({ tiket, peran, onUbahStatus, fr }) {
         <Badge status={tiket.status} />
       </div>
       <h3>{tiket.judul}</h3>
-      <p className="kecil abu">{tiket.jenis} • {tiket.keterangan}</p>
+      <p className="kecil abu">{tiket.jenis}{tiket.keterangan ? ` • ${tiket.keterangan}` : ''}</p>
+      {galat && <div className="banner-error">{galat}</div>}
       <ol className="linimasa">
-        {tiket.riwayat.map((r, i) => (
+        {(tiket.riwayat || []).map((r, i) => (
           <li key={i}>
             <Badge status={r.status} />
             <div>
-              <p className="kecil">{r.waktu}</p>
+              <p className="kecil">{formatWaktu(r.waktu)}</p>
               <p className="kecil abu">{r.catatan}</p>
             </div>
           </li>
         ))}
       </ol>
+      {(tiket.lampiran || []).length > 0 && (
+        <div>
+          <p className="kecil abu">Lampiran:</p>
+          {tiket.lampiran.map((l) => (
+            <button key={l.id} className="btn-teks" onClick={() => unduh(l)}>Unduh {l.nama}</button>
+          ))}
+        </div>
+      )}
       {peran !== 'Warga' && (
         <div className="panel-pengurus">
           <h4>Panel Pengurus — Perbarui Status <TagFR kode="FR11" aktif={fr} /></h4>
           <label>
             Status baru
             <select value={statusBaru} onChange={(e) => setStatusBaru(e.target.value)}>
-              {STATUS_TIKET.map((s) => (
-                <option key={s}>{s}</option>
-              ))}
+              {STATUS_TIKET.map((s) => <option key={s}>{s}</option>)}
             </select>
           </label>
           <label>
@@ -705,51 +811,41 @@ function DetailTiket({ tiket, peran, onUbahStatus, fr }) {
   )
 }
 
-// Halaman Layanan Warga: alur 3 langkah (daftar & lacak, formulir, konfirmasi & pelacakan).
-function HalamanLayanan({ peran, fr }) {
-  const [tiket, setTiket] = useState(TIKET_AWAL)
+// Halaman Layanan Warga dari API: daftar, lacak, formulir, dan konfirmasi.
+function HalamanLayanan({ peran, data, muatUlang, fr }) {
   const [langkah, setLangkah] = useState(1)
   const [lacak, setLacak] = useState('')
   const [hasilLacak, setHasilLacak] = useState(null)
-  const [tidakDitemukan, setTidakDitemukan] = useState(false)
+  const [galatLacak, setGalatLacak] = useState('')
   const [tiketBaru, setTiketBaru] = useState(null)
 
-  // Mencari tiket berdasarkan nomor yang diketik warga.
-  function lacakTiket() {
-    const ketemu = tiket.find((t) => t.nomor.toLowerCase() === lacak.trim().toLowerCase())
-    setHasilLacak(ketemu || null)
-    setTidakDitemukan(!ketemu)
+  // Melacak tiket berdasarkan nomor melalui API.
+  async function lacakNomor() {
+    setGalatLacak('')
+    try {
+      setHasilLacak(await lacakTiket(lacak.trim()))
+    } catch (err) {
+      setHasilLacak(null)
+      setGalatLacak(err.message)
+    }
   }
 
-  // Membuat nomor tiket otomatis dan menyimpan pengajuan baru dengan status Diajukan.
-  function terimaPengajuan({ jenis, judul, keterangan }) {
-    const nomor = `WKU-2026-${String(15 + tiket.length - 3).padStart(3, '0')}`
-    const baru = {
-      nomor,
-      jenis,
-      judul,
-      keterangan: keterangan || '—',
-      status: 'Diajukan',
-      riwayat: [{ status: 'Diajukan', waktu: '2 Des 2026', catatan: 'Pengajuan diterima sistem.' }],
-    }
-    setTiket([baru, ...tiket])
+  // Mengirim pengajuan baru ke API dan menampilkan konfirmasi nomor tiketnya.
+  async function terimaPengajuan(isian) {
+    const baru = await buatTiket(isian)
     setTiketBaru(baru)
     setLangkah(3)
+    await muatUlang()
   }
 
-  // Memperbarui status tiket dari panel pengurus dan menambah entri linimasa.
-  function ubahStatus(nomor, status, catatan) {
-    setTiket(
-      tiket.map((t) =>
-        t.nomor === nomor
-          ? { ...t, status, riwayat: [...t.riwayat, { status, waktu: '2 Des 2026', catatan }] }
-          : t,
-      ),
-    )
+  // Memperbarui status tiket lewat API lalu memuat ulang daftar.
+  async function ubahStatus(id, status, catatan) {
+    await ubahStatusTiket(id, status, catatan)
+    setHasilLacak(null)
+    await muatUlang()
   }
 
-  const daftarTampil = hasilLacak ? [hasilLacak] : tiket
-
+  const daftarTampil = hasilLacak ? [hasilLacak] : data.tiket
   return (
     <div className="kolom lebar-konten">
       <h2>🎫 Layanan Warga</h2>
@@ -758,38 +854,38 @@ function HalamanLayanan({ peran, fr }) {
         <span className={langkah === 2 ? 'aktif' : ''}>2. Formulir</span>
         <span className={langkah === 3 ? 'aktif' : ''}>3. Konfirmasi</span>
       </div>
-
       {langkah === 1 && (
         <>
           <div className="kartu">
             <h3>Lacak Nomor Tiket <TagFR kode="FR12" aktif={fr} /></h3>
             <div className="baris-input">
               <input value={lacak} onChange={(e) => setLacak(e.target.value)} placeholder="Contoh: WKU-2026-014" />
-              <button className="btn-utama" onClick={lacakTiket}>Lacak</button>
+              <button className="btn-utama" onClick={lacakNomor}>Lacak</button>
             </div>
-            {tidakDitemukan && <p className="error">Nomor tiket tidak ditemukan. Periksa kembali penulisannya.</p>}
+            {galatLacak && <p className="error">{galatLacak}</p>}
             {hasilLacak && (
               <button className="btn-teks" onClick={() => { setHasilLacak(null); setLacak('') }}>Tampilkan semua riwayat</button>
             )}
           </div>
-          <button className="btn-utama lebar besar" onClick={() => setLangkah(2)}>+ Ajukan Layanan Baru</button>
+          {peran === 'Warga'
+            ? <button className="btn-utama lebar besar" onClick={() => setLangkah(2)}>+ Ajukan Layanan Baru</button>
+            : <p className="kecil abu">Pengajuan baru hanya dapat dibuat oleh akun Warga. Pengurus memperbarui status tiket di bawah ini.</p>}
+          {daftarTampil.length === 0 && <KeadaanKosong teks="Belum ada tiket layanan tercatat." />}
           {daftarTampil.map((t) => (
-            <DetailTiket key={t.nomor} tiket={t} peran={peran} onUbahStatus={ubahStatus} fr={fr} />
+            <DetailTiket key={t.id} tiket={t} peran={peran} onUbahStatus={ubahStatus} fr={fr} />
           ))}
         </>
       )}
-
       {langkah === 2 && (
         <>
           <FormulirLayanan onTerkirim={terimaPengajuan} fr={fr} />
           <button className="btn-teks" onClick={() => setLangkah(1)}>← Kembali ke daftar</button>
         </>
       )}
-
       {langkah === 3 && tiketBaru && (
         <>
-          <div className="banner-sukses">Data berhasil disimpan. Pengajuan Anda sudah tercatat.</div>
-          <DetailTiket tiket={tiket.find((t) => t.nomor === tiketBaru.nomor) || tiketBaru} peran={peran} onUbahStatus={ubahStatus} fr={fr} />
+          <div className="banner-sukses">Data berhasil disimpan. Nomor tiket Anda {tiketBaru.nomor}.</div>
+          <DetailTiket tiket={data.tiket.find((t) => t.id === tiketBaru.id) || tiketBaru} peran={peran} onUbahStatus={ubahStatus} fr={fr} />
           <button className="btn-utama lebar" onClick={() => setLangkah(1)}>Lihat Semua Pengajuan</button>
         </>
       )}
@@ -797,80 +893,187 @@ function HalamanLayanan({ peran, fr }) {
   )
 }
 
-// Panel Admin RT: manajemen akun, pengaturan hak akses, dan pengaturan dasar lingkungan.
-function HalamanAdmin({ fr }) {
-  const [akun, setAkun] = useState(AKUN_AWAL)
+// Panel Admin RT dari API: daftar akun, ubah peran, dan buat akun baru.
+function HalamanAdmin({ data, muatUlang, fr }) {
   const [pesan, setPesan] = useState('')
+  const [galat, setGalat] = useState('')
+  const [nama, setNama] = useState('')
+  const [email, setEmail] = useState('')
+  const [sandi, setSandi] = useState('')
+  const [peranBaru, setPeranBaru] = useState('Warga')
 
-  // Mengubah peran (hak akses) sebuah akun warga.
-  function ubahPeran(id, peranBaru) {
-    setAkun(akun.map((a) => (a.id === id ? { ...a, peran: peranBaru } : a)))
-    setPesan('Hak akses berhasil diperbarui.')
+  // Mengubah peran sebuah akun lewat API.
+  async function ubahPeran(id, peran) {
+    setGalat('')
+    try {
+      await ubahPeranAkun(id, peran)
+      setPesan('Hak akses berhasil diperbarui.')
+      await muatUlang()
+    } catch (err) {
+      setGalat(err.message)
+    }
+  }
+
+  // Membuat akun baru lewat API sebagai admin.
+  async function kirimAkun(e) {
+    e.preventDefault()
+    setGalat('')
+    try {
+      await buatAkun({ nama, email, password: sandi, peran: peranBaru })
+      setNama('')
+      setEmail('')
+      setSandi('')
+      setPesan('Akun baru berhasil dibuat.')
+      await muatUlang()
+    } catch (err) {
+      setGalat(err.message)
+    }
   }
 
   return (
     <div className="kolom lebar-konten">
       <h2>⚙️ Panel Admin RT <TagFR kode="FR02" aktif={fr} /></h2>
       {pesan && <div className="banner-sukses">{pesan}</div>}
+      {galat && <div className="banner-error">{galat}</div>}
       <div className="kartu tabel-bungkus">
         <h3>Manajemen Akun Warga</h3>
-        <table>
-          <thead>
-            <tr><th>Nama</th><th>Email</th><th>Peran</th></tr>
-          </thead>
-          <tbody>
-            {akun.map((a) => (
-              <tr key={a.id}>
-                <td>{a.nama}</td>
-                <td>{a.email}</td>
-                <td>
-                  <select value={a.peran} onChange={(e) => ubahPeran(a.id, e.target.value)}>
-                    <option>Warga</option>
-                    <option>Pengurus RT</option>
-                    <option>Admin RT</option>
-                  </select>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        {data.akun.length === 0 && <p className="abu">Belum ada akun tercatat.</p>}
+        {data.akun.length > 0 && (
+          <table>
+            <thead>
+              <tr><th>Nama</th><th>Email</th><th>Peran</th></tr>
+            </thead>
+            <tbody>
+              {data.akun.map((a) => (
+                <tr key={a.id}>
+                  <td>{a.nama}</td>
+                  <td>{a.email}</td>
+                  <td>
+                    <select value={a.peran} onChange={(e) => ubahPeran(a.id, e.target.value)}>
+                      <option>Warga</option>
+                      <option>Pengurus RT</option>
+                      <option>Admin RT</option>
+                    </select>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </div>
-      <div className="kartu">
-        <h3>Pengaturan Lingkungan RT</h3>
+      <form className="kartu" onSubmit={kirimAkun}>
+        <h3>Buat Akun Baru</h3>
         <label>
-          Nama lingkungan
-          <input defaultValue="RT 05 / RW 03" />
+          Nama lengkap
+          <input value={nama} onChange={(e) => setNama(e.target.value)} required />
         </label>
         <label>
-          Iuran bulanan per KK (Rp)
-          <input type="number" defaultValue={50000} />
+          Email
+          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
         </label>
-        <button className="btn-utama" onClick={() => setPesan('Pengaturan lingkungan berhasil disimpan.')}>Simpan Pengaturan</button>
-      </div>
+        <label>
+          Kata sandi awal
+          <input type="password" value={sandi} onChange={(e) => setSandi(e.target.value)} required />
+        </label>
+        <label>
+          Peran
+          <select value={peranBaru} onChange={(e) => setPeranBaru(e.target.value)}>
+            <option>Warga</option>
+            <option>Pengurus RT</option>
+            <option>Admin RT</option>
+          </select>
+        </label>
+        <button className="btn-utama" type="submit">Buat Akun</button>
+      </form>
+      <KeadaanKosong teks="Pengaturan lingkungan belum tersedia di API backend." />
     </div>
   )
 }
 
-// Kaki halaman aplikasi: merek, nama lingkungan, dan tagline WargaKu.
+// Kaki halaman aplikasi WargaKu.
 function KakiHalaman() {
   return (
     <footer className="kaki-halaman">
       <img className="logo-img" src="/logo-wargaku.svg" alt="Logo WargaKu" />
       <div className="kaki-teks">
         <strong>WargaKu</strong>
-        <span className="kecil abu">RT 05 / RW 03 — Satu Lingkungan, Satu Keterhubungan</span>
+        <span className="kecil abu">Satu Lingkungan, Satu Keterhubungan</span>
       </div>
     </footer>
   )
 }
 
-// Komponen utama: mengatur status masuk, peran aktif, dan layar yang tampil.
+// Data awal kosong sebelum API menjawab.
+const DATA_KOSONG = {
+  pengumuman: [], agenda: [], ringkasan: null, transaksi: [],
+  iuranSaya: [], iuranSemua: [], tiket: [], akun: [],
+}
+
+// Komponen utama: sesi login, pemuatan data API, peran, dan layar yang tampil.
 export default function App() {
-  const [masuk, setMasuk] = useState(false)
-  const [peran, setPeran] = useState('Warga')
+  const [pengguna, setPengguna] = useState(null)
+  const [memeriksaSesi, setMemeriksaSesi] = useState(Boolean(ambilToken()))
+  const [data, setData] = useState(DATA_KOSONG)
+  const [galatMuat, setGalatMuat] = useState('')
   const [layar, setLayar] = useState('beranda')
-  const [cari, setCari] = useState('')
   const [tampilFR, setTampilFR] = useState(false)
+  const peran = pengguna?.peran || 'Warga'
+
+  // Memuat seluruh data yang boleh dilihat peran pengguna dari API.
+  const muatSemua = useCallback(async (user) => {
+    const tugas = [
+      ['pengumuman', daftarPengumuman()],
+      ['agenda', daftarAgenda()],
+      ['ringkasan', ringkasanKas()],
+      ['transaksi', daftarTransaksi()],
+      ['iuranSaya', iuranSaya()],
+      ['tiket', daftarTiket()],
+    ]
+    if (user.peran !== 'Warga') tugas.push(['iuranSemua', daftarIuran()])
+    if (user.peran === 'Admin RT') tugas.push(['akun', daftarAkun()])
+    const hasil = await Promise.allSettled(tugas.map(([, janji]) => janji))
+    const baru = { ...DATA_KOSONG }
+    const gagal = []
+    hasil.forEach((h, i) => {
+      if (h.status === 'fulfilled') baru[tugas[i][0]] = h.value
+      else gagal.push(h.reason.message)
+    })
+    setData(baru)
+    setGalatMuat(gagal[0] || '')
+  }, [])
+
+  // Memuat ulang data untuk pengguna yang sedang masuk.
+  const muatUlang = useCallback(async () => {
+    if (pengguna) await muatSemua(pengguna)
+  }, [pengguna, muatSemua])
+
+  // Memulihkan sesi dari token tersimpan saat aplikasi dibuka.
+  useEffect(() => {
+    if (!ambilToken()) return
+    profilSaya()
+      .then(async (user) => {
+        setPengguna(user)
+        await muatSemua(user)
+      })
+      .catch(() => setPengguna(null))
+      .finally(() => setMemeriksaSesi(false))
+  }, [muatSemua])
+
+  // Masuk lewat API lalu memuat data sesuai peran akun.
+  async function tanganiMasuk(email, sandi) {
+    const user = await masuk(email, sandi)
+    setPengguna(user)
+    setLayar('beranda')
+    await muatSemua(user)
+  }
+
+  // Keluar lewat API dan membersihkan data tampilan.
+  async function tanganiKeluar() {
+    await keluar().catch(() => {})
+    setPengguna(null)
+    setData(DATA_KOSONG)
+    setLayar('beranda')
+  }
 
   const menu = useMemo(
     () => [
@@ -892,35 +1095,30 @@ export default function App() {
     setLayar(id)
   }
 
-  if (!masuk) return <HalamanMasuk onMasuk={() => setMasuk(true)} fr={tampilFR} onUbahFR={setTampilFR} />
+  if (memeriksaSesi) {
+    return (
+      <div className="tengah">
+        <div className="kartu sempit pusat"><p>Memuat sesi WargaKu…</p></div>
+      </div>
+    )
+  }
+  if (!pengguna) return <HalamanMasuk onMasuk={tanganiMasuk} fr={tampilFR} onUbahFR={setTampilFR} />
 
   return (
     <div className="app">
       <header className="topbar">
         <div className="merek">
-          {/* Logo resmi WargaKu di samping wordmark header */}
           <img className="logo-img" src="/logo-wargaku.svg" alt="Logo WargaKu" />
           <span className="logo">WargaKu</span>
-          <span className="kecil abu sembunyi-mobile">RT 05 / RW 03</span>
         </div>
-        <input
-          className="cari sembunyi-mobile"
-          value={cari}
-          onChange={(e) => setCari(e.target.value)}
-          placeholder="Cari pengumuman, agenda, atau nomor tiket…"
-        />
         <div className="baris">
           <label className="saklar-fr sembunyi-mobile" title="Tampilkan anotasi kode FR01–FR13 untuk presentasi">
             <input type="checkbox" checked={tampilFR} onChange={(e) => setTampilFR(e.target.checked)} />
             Anotasi FR
           </label>
-          <span className="ikon-btn" title="Notifikasi">🔔</span>
-          <select className="pilih-peran" value={peran} onChange={(e) => setPeran(e.target.value)} title="Ganti peran (mode peninjau)">
-            <option>Warga</option>
-            <option>Pengurus RT</option>
-            <option>Admin RT</option>
-          </select>
+          <span className="kecil sembunyi-mobile">{pengguna.nama}</span>
           <span className="badge biru">{peran}</span>
+          <button className="btn-teks" onClick={tanganiKeluar}>Keluar</button>
         </div>
       </header>
 
@@ -936,18 +1134,24 @@ export default function App() {
       </nav>
 
       <main className="konten">
-        {layar === 'beranda' && <HalamanBeranda setLayar={setLayar} fr={tampilFR} />}
-        {layar === 'info' && <HalamanInfo peran={peran} fr={tampilFR} />}
-        {layar === 'kas' && <HalamanKas peran={peran} fr={tampilFR} />}
-        {layar === 'layanan' && <HalamanLayanan peran={peran} fr={tampilFR} />}
-        {layar === 'admin' && <HalamanAdmin fr={tampilFR} />}
+        {galatMuat && (
+          <div className="banner-error">
+            Sebagian data gagal dimuat: {galatMuat}{' '}
+            <button className="btn-teks" onClick={muatUlang}>Coba lagi</button>
+          </div>
+        )}
+        {layar === 'beranda' && <HalamanBeranda pengguna={pengguna} data={data} setLayar={setLayar} fr={tampilFR} />}
+        {layar === 'info' && <HalamanInfo peran={peran} data={data} muatUlang={muatUlang} fr={tampilFR} />}
+        {layar === 'kas' && <HalamanKas peran={peran} data={data} muatUlang={muatUlang} fr={tampilFR} />}
+        {layar === 'layanan' && <HalamanLayanan peran={peran} data={data} muatUlang={muatUlang} fr={tampilFR} />}
+        {layar === 'admin' && <HalamanAdmin data={data} muatUlang={muatUlang} fr={tampilFR} />}
         {layar === 'ditolak' && <HalamanAksesDitolak onKembali={() => setLayar('beranda')} />}
       </main>
 
       <KakiHalaman />
 
       <nav className="bottom-nav">
-        {menu.slice(0, 4).map((m) => (
+        {menu.map((m) => (
           <button key={m.id} className={layar === m.id ? 'bnav aktif' : 'bnav'} onClick={() => bukaMenu(m.id)}>
             <span>{m.ikon}</span>
             <span>{m.label}</span>
