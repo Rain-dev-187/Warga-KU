@@ -608,3 +608,54 @@ td select { margin-top: 0; min-height: 40px; }
   accent-color: var(--teal);
   flex-shrink: 0;
 }
+
+/* ===== 10 tips animasi UI/UX (2026-12-21) =====
+   Denyut sukses, membesar dari tempatnya, ikon blur halus,
+   overscroll memantul, reveal bertopeng, latar meredup, yang
+   sering dipakai tetap cepat, target sentuh besar, menu sedikit,
+   respons di bawah 400ms. */
+html { overscroll-behavior-y: auto; }
+body { -webkit-overflow-scrolling: touch; }
+@keyframes denyut-sukses {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.05); }
+  65% { transform: scale(0.98); }
+  100% { transform: scale(1); }
+}
+.banner-sukses { animation: denyut-sukses 380ms cubic-bezier(0.34, 1.56, 0.64, 1), masuk-banner 240ms var(--ease-out); }
+@keyframes membesar-dari-tempat {
+  from { opacity: 0; transform: scale(0.94) translateY(12px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+.kartu, .kartu-statistik, .kartu-aksi {
+  transform-origin: 50% 100%;
+  animation: membesar-dari-tempat 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes reveal-topeng {
+  from { opacity: 0; clip-path: inset(0 0 100% 0 round 16px); }
+  to { opacity: 1; clip-path: inset(0 0 0 0 round 16px); }
+}
+.banner-sapaan, .konten { animation: reveal-topeng 360ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes ikon-blur-halus {
+  from { opacity: 0.25; filter: blur(5px); transform: scale(0.88); }
+  to { opacity: 1; filter: blur(0); transform: scale(1); }
+}
+.bnav.aktif span:first-child, .tab.aktif, .chip.aktif {
+  animation: ikon-blur-halus 240ms ease-out both;
+}
+/* Fokus ditata: latar di belakang isian aktif meredup halus. */
+.konten:has(input:focus, select:focus, textarea:focus) .kartu:not(:focus-within) {
+  opacity: 0.72;
+  transition: opacity 220ms var(--ease-out);
+}
+/* Target sentuh besar dan dekat jangkauan. */
+.btn-utama { min-height: 48px; }
+.chip { min-height: 44px; }
+.ikon-btn { min-width: 48px; min-height: 48px; }
+/* Yang sering dipakai tetap cepat, di bawah 400ms. */
+.btn-utama, .tab, .chip, .bnav, .kartu-aksi { transition-duration: 180ms; }
+@media (prefers-reduced-motion: reduce) {
+  .banner-sukses, .kartu, .kartu-statistik, .kartu-aksi,
+  .banner-sapaan, .konten, .bnav.aktif span:first-child,
+  .tab.aktif, .chip.aktif { animation: none; }
+}
